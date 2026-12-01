@@ -1,0 +1,46 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base-noble
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build and analysis tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential clang-format clang-tidy cmake libgtest-dev \
+            python3-colcon-common-extensions
+
+      - name: Check script syntax and C++ formatting
+        run: |
+          bash -n scripts/setup_vcan.sh
+          find src -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 \
+            | xargs -0 -r clang-format --dry-run --Werror
+
+      - name: Build, analyze, and test the workspace
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          packages=$(colcon list --base-paths src --names-only)
+          if [[ -z "$packages" ]]; then
+            echo 'No Colcon packages found under src/; build and test will run once a package is added.'
+            exit 0
+          fi
+
+          colcon build --base-paths src --cmake-args \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_CLANG_TIDY=clang-tidy
+          colcon test --base-paths src --event-handlers console_direct+
+          colcon test-result --verbose
