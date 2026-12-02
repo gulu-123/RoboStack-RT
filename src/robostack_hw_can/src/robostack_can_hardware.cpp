@@ -100,10 +100,15 @@ CallbackReturn RoboStackCanHardware::on_init(const hardware_interface::HardwareI
   }
   if (can_interface_.empty() ||
       !read_number(info_, "watchdog_timeout_ms", config.watchdog_timeout_ms) ||
+      !read_number(info_, "heartbeat_period_ms", config.heartbeat_period_ms) ||
+      !read_number(info_, "heartbeat_timeout_ms", config.heartbeat_timeout_ms) ||
+      !read_number(info_, "max_consecutive_crc_errors", config.max_consecutive_crc_errors) ||
+      !read_number(info_, "max_seq_stall_frames", config.max_seq_stall_frames) ||
+      !read_number(info_, "recovery_valid_frames", config.recovery_valid_frames) ||
       !read_number(info_, "max_vel_rad_s", config.max_vel_rad_s) ||
       !std::isfinite(config.max_vel_rad_s) || config.max_vel_rad_s <= 0.0) {
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName),
-                 "Invalid can_interface, watchdog_timeout_ms or max_vel_rad_s");
+                 "Invalid CAN interface, timing, recovery threshold or velocity limit");
     return CallbackReturn::ERROR;
   }
 
@@ -188,6 +193,9 @@ return_type RoboStackCanHardware::read(const rclcpp::Time&, const rclcpp::Durati
   IoStatus result = IoStatus::kOk;
   for (std::size_t i = 0; i < kMaxRxPerCycle; ++i) {
     result = socket_.read_frame(frame);
+    if (result == IoStatus::kLinkDown) {
+      core_.on_link_down(now_ms);
+    }
     if (result != IoStatus::kOk) {
       break;
     }
@@ -209,12 +217,25 @@ return_type RoboStackCanHardware::write(const rclcpp::Time&, const rclcpp::Durat
     return return_type::ERROR;
   }
   const auto tx = core_.prepare_tx(hw_commands_[0], hw_commands_[1], now_ms);
-  if (send_rpdo(socket_, tx.command) == IoStatus::kError) {
+  const auto command_result = send_rpdo(socket_, tx.command);
+  if (command_result == IoStatus::kLinkDown) {
+    core_.on_link_down(now_ms);
+    return return_type::OK;
+  }
+  if (command_result == IoStatus::kError) {
     return return_type::ERROR;
   }
-  if (tx.emit_heartbeat && send(socket_, protocol::kHeartbeatCanId, tx.heartbeat,
-                                protocol::encode_heartbeat) == IoStatus::kError) {
-    return return_type::ERROR;
+  if (command_result == IoStatus::kOk && tx.command.ctrl_word == protocol::CtrlWord::kDisable) {
+    core_.on_recovery_disable_sent();
+  }
+  if (tx.emit_heartbeat) {
+    const auto heartbeat_result =
+        send(socket_, protocol::kHeartbeatCanId, tx.heartbeat, protocol::encode_heartbeat);
+    if (heartbeat_result == IoStatus::kLinkDown) {
+      core_.on_link_down(now_ms);
+    } else if (heartbeat_result == IoStatus::kError) {
+      return return_type::ERROR;
+    }
   }
   return return_type::OK;
 }
