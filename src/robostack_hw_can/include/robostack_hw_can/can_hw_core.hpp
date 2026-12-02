@@ -12,10 +12,14 @@ struct HwConfig {
   std::uint32_t watchdog_timeout_ms = 50;
   std::uint32_t heartbeat_period_ms = 50;
   double max_vel_rad_s = 20.0;
+  std::uint32_t heartbeat_timeout_ms = 200;
+  std::uint32_t max_consecutive_crc_errors = 3;
+  std::uint32_t max_seq_stall_frames = 5;
+  std::uint32_t recovery_valid_frames = 10;
 };
 
 /** @brief Driver state used to select the outgoing control word. */
-enum class HwState : std::uint8_t { kInactive, kActive, kFault };
+enum class HwState : std::uint8_t { kInactive, kActive, kFault, kRecovering };
 
 /** @brief First fault latched since activation. */
 enum class FaultReason : std::uint8_t {
@@ -24,6 +28,9 @@ enum class FaultReason : std::uint8_t {
   kFeedbackCrc,
   kFeedbackStatus,
   kEmcy,
+  kFeedbackSeqStall,
+  kHeartbeatTimeout,
+  kLinkDown,
 };
 
 /** @brief Most recent decoded wheel positions and velocities. */
@@ -76,6 +83,12 @@ class CanHwCore {
    */
   TxActions prepare_tx(double left_vel_cmd, double right_vel_cmd, std::uint64_t now_ms) noexcept;
 
+  /** @brief Report a transport failure without refreshing feedback or heartbeat times. */
+  void on_link_down(std::uint64_t now_ms) noexcept;
+
+  /** @brief Confirm that the zero-speed recovery Disable reached the socket send queue. */
+  void on_recovery_disable_sent() noexcept;
+
   /** @brief Return the current driver state. */
   HwState state() const noexcept { return state_; }
   /** @brief Return the first latched reason. */
@@ -89,6 +102,9 @@ class CanHwCore {
 
  private:
   void latch_fault(FaultReason reason) noexcept;
+  void reset_feedback_tracking() noexcept;
+  void enter_active(std::uint64_t now_ms) noexcept;
+  void on_feedback(const std::uint8_t* data, std::uint8_t len, std::uint64_t now_ms) noexcept;
   void start_heartbeat_clock(std::uint64_t now_ms) noexcept;
   protocol::RpdoCmd stop_command(protocol::CtrlWord control) noexcept;
 
@@ -101,6 +117,13 @@ class CanHwCore {
   double right_vel_ = 0.0;
   std::uint32_t tx_seq_ = 0;
   std::uint64_t last_valid_fb_ms_ = 0;
+  std::uint64_t last_remote_heartbeat_ms_ = 0;
+  std::uint32_t last_fb_seq_ = 0;
+  std::uint32_t consecutive_crc_errors_ = 0;
+  std::uint32_t consecutive_seq_stall_ = 0;
+  std::uint32_t recovery_good_frames_ = 0;
+  bool has_fb_seq_ = false;
+  bool recovery_disable_sent_ = false;
   std::uint64_t last_heartbeat_ms_ = 0;
   std::uint64_t uptime_start_ms_ = 0;
   bool heartbeat_clock_started_ = false;

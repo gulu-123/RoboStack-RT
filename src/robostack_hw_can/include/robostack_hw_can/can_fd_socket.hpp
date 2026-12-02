@@ -12,7 +12,7 @@
 namespace robostack::hw_can {
 
 /** @brief Outcome of non-blocking frame transfer. */
-enum class IoStatus : std::uint8_t { kOk, kWouldBlock, kError };
+enum class IoStatus : std::uint8_t { kOk, kWouldBlock, kError, kLinkDown };
 
 /** @brief Move-only owner of the driver's non-blocking raw CAN socket. */
 class CanFdSocket {

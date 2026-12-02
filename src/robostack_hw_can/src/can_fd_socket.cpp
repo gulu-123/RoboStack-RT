@@ -20,6 +20,9 @@ bool legal_fd_length(std::uint8_t len) noexcept {
 }
 
 IoStatus io_error(int number) noexcept {
+  if (number == ENETDOWN || number == ENETUNREACH || number == ENODEV) {
+    return IoStatus::kLinkDown;
+  }
   return number == EAGAIN || number == EWOULDBLOCK || number == ENOBUFS ? IoStatus::kWouldBlock
                                                                         : IoStatus::kError;
 }

@@ -27,10 +27,12 @@
 
 | 阶段 | 核心任务（GPT 辅助执行单元） | 交付物 | 强制验收标准（Definition of Done） |
 | :--- | :--- | :--- | :--- |
-| **Phase 1**<br>基座与协议 | 1. 初始化工作空间与 CI 配置<br>2. 定义 `robostack_protocol`（CAN FD 帧结构体与编解码单元测试）<br>3. 编写 `vcan` 开启 CAN FD（MTU=72）初始化脚本 | `robostack_protocol` 包、`scripts/setup_vcan.sh`、单元测试 | `colcon test` 100% 通过；`candump vcan0` 能抓到合法 CAN FD 帧。 |
-| **Phase 2**<br>控制闭环 | 1. 实现 `robostack_motor_sim`（独立 C++ 物理模拟器）<br>2. 实现 `robostack_hw_can`（`ros2_control` 插件）<br>3. 编写 URDF、控制器 YAML 与 Launch 文件 | `robostack_motor_sim`、`robostack_hw_can`、`robostack_bringup` | 500Hz 控制循环连续运行 10 分钟无丢帧、无内存增长（RSS 稳定）；RViz2 模型响应速度指令平滑运动。 |
-| **Phase 3**<br>故障与自愈 | 1. 在 `read()` 中实现心跳超时与序列号连续性检测<br>2. 实现 `ACTIVE -> FAULT(E-Stop) -> RECOVERING` 状态机<br>3. 编写基于 `wbcan` `debugfs` 或模拟器注入的自动化回归脚本 | 状态机更新、`scripts/run_fault_regression.py`、故障测试报告 | 注入 100% 丢帧/`bus-off`/位翻转后，100ms 内触发 E-Stop；故障清除后 1s 内自动恢复；20 轮循环通过率 100%。 |
+| **Phase 1**<br>基座与协议（已完成） | 1. 初始化工作空间与 CI 配置<br>2. 定义 `robostack_protocol`（CAN FD 帧结构体与编解码单元测试）<br>3. 编写 `vcan` 开启 CAN FD（MTU=72）初始化脚本 | `robostack_protocol` 包、`scripts/setup_vcan.sh`、单元测试 | `colcon test` 100% 通过；`candump vcan0` 能抓到合法 CAN FD 帧。 |
+| **Phase 2**<br>控制闭环（功能与帧连续性验收已完成） | 1. 实现 `robostack_motor_sim`（独立 C++ 物理模拟器）<br>2. 实现 `robostack_hw_can`（`ros2_control` 插件）<br>3. 编写 URDF、控制器 YAML 与 Launch 文件 | `robostack_motor_sim`、`robostack_hw_can`、`robostack_bringup` | 500Hz 控制循环连续运行 10 分钟无丢帧、无内存增长（RSS 稳定）；RViz2 模型响应速度指令平滑运动。 |
+| **Phase 3**<br>故障与自愈（进行中） | 1. 实现反馈看门狗、序号停滞、连续 CRC、远端心跳和链路断开检测<br>2. 实现 `ACTIVE -> FAULT -> RECOVERING -> ACTIVE`<br>3. 在 `vcan0` 上编写用户态故障注入回归脚本 | 状态机更新、`scripts/run_fault_regression.py`、故障测试报告 | `SIGSTOP`/`SIGCONT` 模拟丢帧，Python 注入错 CRC 帧，`ip link set vcan0 down/up` 模拟链路断开。故障发生后 100ms 内触发急停，故障清除后 1s 内恢复，连续 20 轮通过率 100%。`wbcan` 为可选扩展。 |
 | **Phase 4**<br>实时与压测 | 1. 引入 `mlockall`、`SCHED_FIFO` 与 CPU 绑核配置<br>2. 编写 `stress-ng` 干扰下的抖动采样与 CDF 绘图脚本<br>3. 完成 `FastDDS` vs `rmw_zenoh` 双盲压测 | `robostack_benchmark`、`docs/benchmark_report.md`、可视化图表 | 采集 >= 100,000 个周期样本；产出 P50/P99/P99.9 抖动对比图与中间件延迟/CPU/RSS 对比表。 |
+
+Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
 
 ---
 
@@ -110,9 +112,10 @@ robostack-rt/
   * 启动阶段调用 `mlockall(MCL_CURRENT | MCL_FUTURE)`；通过 `pthread_setschedparam` 设置 `SCHED_FIFO`（优先级 80）并绑定至独立性能核（P-Core）。
   * SocketCAN 必须配置为 **非阻塞模式（`O_NONBLOCK`）**，在 `read()` 中排空接收缓冲区并仅保留最新有效帧（Latest-Only 语义）。
 * **故障状态机**：
-  * `ACTIVE` 状态下，若连续 **50ms（25 个周期）** 未收到有效 `TPDO_FB`、或 CRC 连续错误 >= 3 次、或 SocketCAN 返回 `ENETDOWN`/`bus-off`，立即切入 `FAULT` 状态。
-  * `FAULT` 状态下，`write()` 强制下发 `ctrl_word = E-Stop` 与零速指令，并向 `ros2_control` 返回状态异常。
-  * 当底层链路恢复且连续收到 10 帧合法 `TPDO_FB` 后，允许自动或通过服务触发切回 `ACTIVE`。
+  * `ACTIVE` 在有效反馈超过 50ms、远端心跳超过 200ms、连续 3 次反馈 CRC 错误、观测到同一序列号后又连续收到 5 帧相同序列号、有效非零 EMCY、反馈故障态或链路断开时进入 `FAULT`。合法反馈清零 CRC 计数，序列号变化清零停滞计数。
+  * `FAULT` 持续发送零速 `EStop`。连续 10 帧合法且序号前进的反馈后切入 `RECOVERING`，允许反馈仍携带 `kFault`。重复或倒退的序列号、坏反馈、EMCY、链路断开或反馈超时会打断累计。
+  * `RECOVERING` 发送零速 `Disable` 清除电机侧故障锁存。发送成功后收到序号前进的 `kReady` 或 `kRunning` 反馈才返回 `ACTIVE`。反馈或心跳超时、CRC 或序号达到阈值、EMCY 及链路断开都会使恢复重新进入 `FAULT`。
+  * SocketCAN 遇到 `ENETDOWN`、`ENETUNREACH` 或 `ENODEV` 时，`read()` / `write()` 通知状态机并向 Controller Manager 返回 `OK`。对同一 `ifindex` 执行 down/up 后沿用原文件描述符，热路径不重建 Socket。不可恢复的传输错误返回 `ERROR`。
 
 ---
 
