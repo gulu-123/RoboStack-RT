@@ -23,7 +23,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential clang-format clang-tidy cmake libgtest-dev \
-            python3-colcon-common-extensions
+            python3-colcon-common-extensions ros-jazzy-hardware-interface
 
       - name: Check script syntax and C++ formatting
         run: |

@@ -1,0 +1,7 @@
+<library path="robostack_hw_can">
+  <class name="robostack_hw_can/RoboStackCanHardware"
+         type="robostack::hw_can::RoboStackCanHardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>RoboStack-RT CAN FD ros2_control SystemInterface hardware plugin.</description>
+  </class>
+</library>

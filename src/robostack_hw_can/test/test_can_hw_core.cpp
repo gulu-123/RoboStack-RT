@@ -1,0 +1,231 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <limits>
+
+#include "robostack_hw_can/can_hw_core.hpp"
+#include "robostack_protocol/codec.hpp"
+#include "robostack_protocol/crc32.hpp"
+
+namespace robostack::hw_can {
+namespace {
+
+using protocol::CtrlWord;
+using protocol::ErrorCode;
+using protocol::NodeState;
+using protocol::StatusWord;
+using Payload = std::array<std::uint8_t, protocol::kMaxFrameLength>;
+
+constexpr protocol::TpdoFb kFeedback{99, 1.25F, -2.5F, 3.5F, -4.5F, StatusWord::kRunning};
+
+void feedback(CanHwCore& core, const protocol::TpdoFb& message, std::uint64_t now_ms) {
+  Payload payload{};
+  const auto len = protocol::encode_tpdo_fb(message, payload);
+  ASSERT_EQ(len, protocol::kTpdoFbFrameLength);
+  core.on_can_frame(protocol::kTpdoFbCanId, payload.data(), len, now_ms);
+}
+
+void emergency(CanHwCore& core, ErrorCode code, std::uint8_t reg, std::uint64_t now_ms) {
+  Payload payload{};
+  const auto len = protocol::encode_emcy({code, reg}, payload);
+  ASSERT_EQ(len, protocol::kEmcyFrameLength);
+  core.on_can_frame(protocol::kEmcyCanId, payload.data(), len, now_ms);
+}
+
+void expect_stopped(const protocol::RpdoCmd& command, CtrlWord control) {
+  EXPECT_EQ(command.ctrl_word, control);
+  EXPECT_FLOAT_EQ(command.left_vel_cmd, 0.0F);
+  EXPECT_FLOAT_EQ(command.right_vel_cmd, 0.0F);
+}
+
+TEST(CanHwCore, ActivateReturnsDisableThenEnablesWithClampedTargets) {
+  CanHwCore core;
+  EXPECT_EQ(core.state(), HwState::kInactive);
+  const auto startup = core.activate(100);
+  EXPECT_EQ(startup.seq, 1U);
+  expect_stopped(startup, CtrlWord::kDisable);
+
+  const auto first = core.prepare_tx(22.0, -40.0, 100);
+  EXPECT_EQ(first.command.seq, 2U);
+  EXPECT_EQ(first.command.ctrl_word, CtrlWord::kEnable);
+  EXPECT_FLOAT_EQ(first.command.left_vel_cmd, 20.0F);
+  EXPECT_FLOAT_EQ(first.command.right_vel_cmd, -20.0F);
+  EXPECT_FALSE(first.emit_heartbeat);
+
+  const auto next = core.prepare_tx(-30.0, 2.5, 102);
+  EXPECT_EQ(next.command.seq, 3U);
+  EXPECT_FLOAT_EQ(next.command.left_vel_cmd, -20.0F);
+  EXPECT_FLOAT_EQ(next.command.right_vel_cmd, 2.5F);
+}
+
+TEST(CanHwCore, ValidFeedbackUpdatesBothWheelsAndRefreshesWatchdog) {
+  CanHwCore core;
+  core.activate(100);
+  feedback(core, kFeedback, 140);
+  const auto wheels = core.feedback();
+  EXPECT_DOUBLE_EQ(wheels.left_pos, 1.25);
+  EXPECT_DOUBLE_EQ(wheels.right_pos, -2.5);
+  EXPECT_DOUBLE_EQ(wheels.left_vel, 3.5);
+  EXPECT_DOUBLE_EQ(wheels.right_vel, -4.5);
+
+  EXPECT_EQ(core.prepare_tx(1.0, 2.0, 190).command.ctrl_word, CtrlWord::kEnable);
+  expect_stopped(core.prepare_tx(1.0, 2.0, 191).command, CtrlWord::kEStop);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kFeedbackTimeout);
+}
+
+TEST(CanHwCore, WatchdogAllowsFirstFiftyMillisecondsThenLatches) {
+  CanHwCore core;
+  core.activate(100);
+  EXPECT_EQ(core.prepare_tx(9.0, -8.0, 150).command.ctrl_word, CtrlWord::kEnable);
+  const auto timeout = core.prepare_tx(9.0, -8.0, 151);
+  EXPECT_EQ(core.state(), HwState::kFault);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kFeedbackTimeout);
+  expect_stopped(timeout.command, CtrlWord::kEStop);
+  feedback(core, kFeedback, 152);
+  expect_stopped(core.prepare_tx(9.0, -8.0, 152).command, CtrlWord::kEStop);
+}
+
+TEST(CanHwCore, EmcyLatchesFaultAndRecordsTheEmergency) {
+  CanHwCore core;
+  core.activate(0);
+  emergency(core, ErrorCode::kNone, 0x11, 2);
+  EXPECT_EQ(core.state(), HwState::kActive);
+  EXPECT_EQ(core.last_emcy().error_reg, 0);
+  emergency(core, ErrorCode::kBusOff, 0x07, 3);
+  EXPECT_EQ(core.state(), HwState::kFault);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kEmcy);
+  EXPECT_EQ(core.last_emcy().error_code, ErrorCode::kBusOff);
+  EXPECT_EQ(core.last_emcy().error_reg, 0x07);
+  feedback(core, kFeedback, 4);
+  expect_stopped(core.prepare_tx(5.0, -8.0, 4).command, CtrlWord::kEStop);
+}
+
+TEST(CanHwCore, FaultStatusFeedbackUpdatesValuesAndLatchesFault) {
+  CanHwCore core;
+  core.activate(0);
+  auto message = kFeedback;
+  message.status_word = StatusWord::kFault;
+  feedback(core, message, 2);
+  EXPECT_EQ(core.state(), HwState::kFault);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kFeedbackStatus);
+  EXPECT_DOUBLE_EQ(core.feedback().left_pos, message.left_pos);
+  feedback(core, kFeedback, 3);
+  expect_stopped(core.prepare_tx(3.0, -2.0, 3).command, CtrlWord::kEStop);
+}
+
+TEST(CanHwCore, BadFeedbackCrcLatchesWithoutReplacingFeedback) {
+  CanHwCore core;
+  core.activate(0);
+  feedback(core, kFeedback, 2);
+  Payload payload{};
+  const auto len =
+      protocol::encode_tpdo_fb({100, 70.0F, 80.0F, 2.0F, 3.0F, StatusWord::kRunning}, payload);
+  ASSERT_EQ(len, protocol::kTpdoFbFrameLength);
+  payload[4] ^= 1;
+  core.on_can_frame(protocol::kTpdoFbCanId, payload.data(), len, 3);
+  EXPECT_EQ(core.state(), HwState::kFault);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kFeedbackCrc);
+  EXPECT_DOUBLE_EQ(core.feedback().left_pos, kFeedback.left_pos);
+  EXPECT_DOUBLE_EQ(core.feedback().right_pos, kFeedback.right_pos);
+  feedback(core, kFeedback, 4);
+  expect_stopped(core.prepare_tx(7.0, -9.0, 4).command, CtrlWord::kEStop);
+}
+
+TEST(CanHwCore, NonFiniteCommandsZeroOnlyTheAffectedWheel) {
+  CanHwCore core;
+  core.activate(100);
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  for (double invalid : {std::numeric_limits<double>::quiet_NaN(), kInf, -kInf}) {
+    const auto left = core.prepare_tx(invalid, -7.0, 100);
+    EXPECT_EQ(left.command.ctrl_word, CtrlWord::kEnable);
+    EXPECT_FLOAT_EQ(left.command.left_vel_cmd, 0.0F);
+    EXPECT_FLOAT_EQ(left.command.right_vel_cmd, -7.0F);
+    const auto right = core.prepare_tx(7.0, invalid, 100);
+    EXPECT_EQ(right.command.ctrl_word, CtrlWord::kEnable);
+    EXPECT_FLOAT_EQ(right.command.left_vel_cmd, 7.0F);
+    EXPECT_FLOAT_EQ(right.command.right_vel_cmd, 0.0F);
+  }
+  EXPECT_EQ(core.state(), HwState::kActive);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kNone);
+}
+
+TEST(CanHwCore, DisableAndReactivateClearsFaultAndRestartsGracePeriod) {
+  CanHwCore core;
+  EXPECT_EQ(core.activate(0).seq, 1U);
+  emergency(core, ErrorCode::kCrcError, 0x02, 10);
+  const auto fault = core.prepare_tx(9.0, -9.0, 11);
+  EXPECT_EQ(fault.command.seq, 2U);
+  expect_stopped(fault.command, CtrlWord::kEStop);
+
+  const auto shutdown = core.deactivate();
+  EXPECT_EQ(shutdown.seq, 3U);
+  expect_stopped(shutdown, CtrlWord::kDisable);
+  expect_stopped(core.prepare_tx(7.0, -7.0, 90).command, CtrlWord::kDisable);
+  const auto restart = core.activate(100);
+  EXPECT_EQ(restart.seq, 5U);
+  expect_stopped(restart, CtrlWord::kDisable);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kNone);
+  EXPECT_EQ(core.last_emcy().error_code, ErrorCode::kNone);
+
+  const auto active = core.prepare_tx(2.0, -3.0, 150);
+  EXPECT_EQ(active.command.seq, 6U);
+  EXPECT_EQ(active.command.ctrl_word, CtrlWord::kEnable);
+  EXPECT_FLOAT_EQ(active.command.left_vel_cmd, 2.0F);
+  EXPECT_FLOAT_EQ(active.command.right_vel_cmd, -3.0F);
+}
+
+TEST(CanHwCore, InvalidFeedbackDoesNotRefreshWatchdog) {
+  CanHwCore core;
+  core.activate(0);
+  Payload bytes{};
+  const auto len = protocol::encode_tpdo_fb(kFeedback, bytes);
+  ASSERT_EQ(len, protocol::kTpdoFbFrameLength);
+  std::array<std::uint8_t, 27> truncated{};
+  std::copy_n(bytes.begin(), truncated.size(), truncated.begin());
+  core.on_can_frame(protocol::kTpdoFbCanId, truncated.data(), truncated.size(), 35);
+
+  bytes[20] = 0xFF;
+  const auto crc = protocol::compute_crc32(bytes.data(), 24);
+  for (unsigned i = 0; i < 4; ++i) {
+    bytes[24 + i] = static_cast<std::uint8_t>(crc >> (8U * i));
+  }
+  core.on_can_frame(protocol::kTpdoFbCanId, bytes.data(), len, 49);
+  EXPECT_DOUBLE_EQ(core.feedback().left_pos, 0.0);
+  EXPECT_EQ(core.prepare_tx(1.0, 1.0, 50).command.ctrl_word, CtrlWord::kEnable);
+  expect_stopped(core.prepare_tx(1.0, 1.0, 51).command, CtrlWord::kEStop);
+  EXPECT_EQ(core.fault_reason(), FaultReason::kFeedbackTimeout);
+}
+
+TEST(CanHwCore, HeartbeatUsesAlignedDeadlinesAndReportsState) {
+  CanHwCore core;
+  EXPECT_FALSE(core.prepare_tx(0.0, 0.0, 100).emit_heartbeat);
+  const auto inactive = core.prepare_tx(0.0, 0.0, 157);
+  ASSERT_TRUE(inactive.emit_heartbeat);
+  EXPECT_EQ(inactive.heartbeat.node_state, NodeState::kPreOperational);
+  EXPECT_EQ(inactive.heartbeat.uptime_ms, 57U);
+  EXPECT_FALSE(core.prepare_tx(0.0, 0.0, 199).emit_heartbeat);
+  EXPECT_TRUE(core.prepare_tx(0.0, 0.0, 200).emit_heartbeat);
+
+  core.activate(210);
+  feedback(core, kFeedback, 254);
+  const auto operational = core.prepare_tx(0.0, 0.0, 260);
+  ASSERT_TRUE(operational.emit_heartbeat);
+  EXPECT_EQ(operational.heartbeat.node_state, NodeState::kOperational);
+  emergency(core, ErrorCode::kWatchdogTimeout, 0x01, 263);
+  const auto fault = core.prepare_tx(0.0, 0.0, 310);
+  ASSERT_TRUE(fault.emit_heartbeat);
+  EXPECT_EQ(fault.heartbeat.node_state, NodeState::kStopped);
+
+  Payload bytes{};
+  const auto len = protocol::encode_heartbeat({NodeState::kOperational, 12345}, bytes);
+  ASSERT_EQ(len, protocol::kHeartbeatFrameLength);
+  core.on_can_frame(protocol::kHeartbeatCanId, bytes.data(), len, 311);
+  bytes[0] = 0xFF;
+  core.on_can_frame(protocol::kHeartbeatCanId, bytes.data(), len, 312);
+  EXPECT_EQ(core.remote_heartbeat().node_state, NodeState::kOperational);
+  EXPECT_EQ(core.remote_heartbeat().uptime_ms, 12345U);
+}
+
+}  // namespace
+}  // namespace robostack::hw_can
