@@ -1,0 +1,21 @@
+round,fault_type,estop_latency_ms,saw_disable_handshake,recovery_latency_ms,passed,notes
+1,frame_drop,51.923,true,21.894,true,zero-speed EStop observed
+2,crc_error,5.296,true,21.206,true,zero-speed EStop observed
+3,link_down,9.188,true,29.206,true,no traffic during DOWN; latency measured from UP request
+4,frame_drop,51.919,true,21.947,true,zero-speed EStop observed
+5,crc_error,5.362,true,21.190,true,zero-speed EStop observed
+6,link_down,9.192,true,29.276,true,no traffic during DOWN; latency measured from UP request
+7,frame_drop,51.865,true,21.946,true,zero-speed EStop observed
+8,crc_error,5.346,true,21.220,true,zero-speed EStop observed
+9,link_down,9.779,true,29.764,true,no traffic during DOWN; latency measured from UP request
+10,frame_drop,51.974,true,21.922,true,zero-speed EStop observed
+11,crc_error,4.891,true,20.730,true,zero-speed EStop observed
+12,link_down,8.184,true,28.185,true,no traffic during DOWN; latency measured from UP request
+13,frame_drop,51.914,true,21.919,true,zero-speed EStop observed
+14,crc_error,5.266,true,21.116,true,zero-speed EStop observed
+15,link_down,8.175,true,28.065,true,no traffic during DOWN; latency measured from UP request
+16,frame_drop,51.960,true,21.901,true,zero-speed EStop observed
+17,crc_error,5.280,true,21.146,true,zero-speed EStop observed
+18,link_down,9.128,true,29.134,true,no traffic during DOWN; latency measured from UP request
+19,frame_drop,51.988,true,21.899,true,zero-speed EStop observed
+20,crc_error,5.343,true,21.185,true,zero-speed EStop observed
