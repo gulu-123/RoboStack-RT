@@ -1,4 +1,5 @@
 #include <time.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <charconv>
@@ -12,6 +13,7 @@
 
 #include "robostack_motor_sim/can_fd_socket.hpp"
 #include "robostack_motor_sim/motor_sim_core.hpp"
+#include "robostack_motor_sim/rt_config.hpp"
 #include "robostack_protocol/codec.hpp"
 
 namespace robostack::motor_sim {
@@ -27,6 +29,7 @@ struct Options {
   std::string interface = "vcan0";
   std::uint32_t rate_hz = 500;
   SimConfig config{};
+  RtConfig rt{};
 };
 
 struct RunStats {
@@ -61,6 +64,10 @@ ParseResult parse_args(int argc, char** argv, Options& options) {
     if (option == "--help") {
       return ParseResult::kHelp;
     }
+    if (option == "--mlock") {
+      options.rt.lock_memory = true;
+      continue;
+    }
     if (i + 1 == argc) {
       return ParseResult::kError;
     }
@@ -74,7 +81,10 @@ ParseResult parse_args(int argc, char** argv, Options& options) {
          options.rate_hz <= kNsPerSecond) ||
         (option == "--tau" && positive_double(value, options.config.tau_sec)) ||
         (option == "--max-vel" && positive_double(value, options.config.max_vel_rad_s)) ||
-        (option == "--watchdog-ms" && nonzero_uint(value, options.config.watchdog_timeout_ms));
+        (option == "--watchdog-ms" && nonzero_uint(value, options.config.watchdog_timeout_ms)) ||
+        (option == "--rt-prio" && parse_rt_priority(value, options.rt.priority)) ||
+        (option == "--cpu-core" &&
+         parse_cpu_core(value, ::sysconf(_SC_NPROCESSORS_ONLN), options.rt.cpu_core));
     if (!valid) {
       return ParseResult::kError;
     }
@@ -85,7 +95,8 @@ ParseResult parse_args(int argc, char** argv, Options& options) {
 void print_usage(FILE* output, const char* program) {
   std::fprintf(output,
                "Usage: %s [--interface vcan0] [--rate 500] [--tau 0.05]\n"
-               "       [--max-vel 20.0] [--watchdog-ms 50] [--help]\n",
+               "       [--max-vel 20.0] [--watchdog-ms 50] [--help]\n"
+               "       [--mlock] [--rt-prio 1..99] [--cpu-core CORE]\n",
                program);
 }
 
@@ -181,6 +192,19 @@ int run(int argc, char** argv) {
   CanFdSocket socket;
   if (!socket.open(options.interface)) {
     std::perror("SocketCAN open");
+    return EXIT_FAILURE;
+  }
+  const auto rt_result = apply_rt_config(options.rt);
+  if (rt_result.error != 0) {
+    std::fprintf(stderr, "Realtime setup failed at %s: %s\n", rt_result.operation,
+                 std::strerror(rt_result.error));
+    if (rt_result.error == EPERM || rt_result.error == EACCES || rt_result.error == ENOMEM) {
+      std::fputs(
+          "Check rtprio and memlock in /etc/security/limits.d/ "
+          "(sudo ./scripts/setup_rt_limits.sh), then log in again, "
+          "or run with sudo.\n",
+          stderr);
+    }
     return EXIT_FAILURE;
   }
   std::uint64_t start_ns;

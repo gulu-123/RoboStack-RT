@@ -5,7 +5,7 @@
 ## 1. 项目概况与环境
 * **目标**：基于 `ros2_control` + Linux `SocketCAN`（CAN FD）+ 虚拟电机模拟器 + `rmw_zenoh` 的全栈实时控制仿真平台（纯软件仿真，无物理硬件）。
 * **环境**：Ubuntu 24.04 LTS | ROS 2 Jazzy | GCC 13+ (C++17) | Colcon
-* **当前阶段**：Phase 3（故障与自愈）—— Phase 1 & Phase 2 已完成验收
+* **当前阶段**：Phase 4（实时与压测）—— Phase 1~3 已完成验收
 
 ## 2. 常用构建与测试命令
 ```bash
