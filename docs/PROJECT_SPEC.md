@@ -29,10 +29,12 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 1**<br>基座与协议（已完成） | 1. 初始化工作空间与 CI 配置<br>2. 定义 `robostack_protocol`（CAN FD 帧结构体与编解码单元测试）<br>3. 编写 `vcan` 开启 CAN FD（MTU=72）初始化脚本 | `robostack_protocol` 包、`scripts/setup_vcan.sh`、单元测试 | `colcon test` 100% 通过；`candump vcan0` 能抓到合法 CAN FD 帧。 |
 | **Phase 2**<br>控制闭环（功能与帧连续性验收已完成） | 1. 实现 `robostack_motor_sim`（独立 C++ 物理模拟器）<br>2. 实现 `robostack_hw_can`（`ros2_control` 插件）<br>3. 编写 URDF、控制器 YAML 与 Launch 文件 | `robostack_motor_sim`、`robostack_hw_can`、`robostack_bringup` | 500Hz 控制循环连续运行 10 分钟无丢帧、无内存增长（RSS 稳定）；RViz2 模型响应速度指令平滑运动。 |
-| **Phase 3**<br>故障与自愈（进行中） | 1. 实现反馈看门狗、序号停滞、连续 CRC、远端心跳和链路断开检测<br>2. 实现 `ACTIVE -> FAULT -> RECOVERING -> ACTIVE`<br>3. 在 `vcan0` 上编写用户态故障注入回归脚本 | 状态机更新、`scripts/run_fault_regression.py`、故障测试报告 | `SIGSTOP`/`SIGCONT` 模拟丢帧，Python 注入错 CRC 帧，`ip link set vcan0 down/up` 模拟链路断开。故障发生后 100ms 内触发急停，故障清除后 1s 内恢复，连续 20 轮通过率 100%。`wbcan` 为可选扩展。 |
-| **Phase 4**<br>实时与压测 | 1. 引入 `mlockall`、`SCHED_FIFO` 与 CPU 绑核配置<br>2. 编写 `stress-ng` 干扰下的抖动采样与 CDF 绘图脚本<br>3. 完成 `FastDDS` vs `rmw_zenoh` 双盲压测 | `robostack_benchmark`、`docs/benchmark_report.md`、可视化图表 | 采集 >= 100,000 个周期样本；产出 P50/P99/P99.9 抖动对比图与中间件延迟/CPU/RSS 对比表。 |
+| **Phase 3**<br>故障与自愈（已完成，实测 20/20） | 1. 实现反馈看门狗、序号停滞、连续 CRC、远端心跳和链路断开检测<br>2. 实现 `ACTIVE -> FAULT -> RECOVERING -> ACTIVE`<br>3. 在 `vcan0` 上编写用户态故障注入回归脚本 | 状态机更新、`scripts/run_fault_regression.py`、故障测试报告 | `SIGSTOP`/`SIGCONT` 模拟丢帧，Python 注入错 CRC 帧，`ip link set vcan0 down/up` 模拟链路断开。故障发生后 100ms 内触发急停，故障清除后 1s 内恢复，连续 20 轮通过率 100%。`wbcan` 为可选扩展。 |
+| **Phase 4**<br>实时与压测（已完成） | 1. 引入 `mlockall`、`SCHED_FIFO` 与 CPU 绑核配置<br>2. 编写 `stress-ng` 干扰下的抖动采样与 CDF 绘图脚本<br>3. 完成 `FastDDS` vs `rmw_zenoh` 同条件自动化 A/B 压测 | `robostack_benchmark`、[Phase 4 压测报告](benchmark_report.md)、`docs/benchmarks/` 原始数据与图表 | Baseline 与 RT-Tuned 各 100,000 个周期。FastDDS 与 Zenoh 各三档载荷，共 30,000 条样本，序号无缺口。报告包含抖动、端到端延迟、CPU 与 RSS。 |
 
 Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
+
+Phase 3 在 vcan0 上完成了丢帧、坏 CRC 和链路断开三类故障的 20 轮回归，全部通过。Phase 4 在 stress-ng 干扰下完成 Baseline 与 RT-Tuned 各 100,000 个周期，P99 / P99.9 抖动分别下降 89.67% / 84.55%。FastDDS 与 Zenoh 各测三档载荷，64 B 的 P99 分别为 273.814 / 432.422 µs。完整延迟、CPU 和 RSS 口径见[压测报告](benchmark_report.md)。
 
 ---
 
