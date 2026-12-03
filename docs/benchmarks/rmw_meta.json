@@ -1,0 +1,262 @@
+{
+  "timestamp": "2026-12-03T12:18:59+08:00",
+  "kernel": "7.0.0-44-generic",
+  "online_cpus": 6,
+  "allowed_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "ros_distro": "jazzy",
+  "rate_hz": 200,
+  "samples": 5000,
+  "warmup": 500,
+  "poll_seconds": 0.2,
+  "qos": {
+    "depth": 10,
+    "reliability": "reliable",
+    "durability": "volatile"
+  },
+  "cases": [
+    {
+      "mode": "fastdds",
+      "rmw": "rmw_fastrtps_cpp",
+      "payload_bytes": 64,
+      "domain_id": 146,
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 99.766,
+        "p99_latency_us": 273.814,
+        "p999_latency_us": 506.88,
+        "max_latency_us": 2032.616
+      },
+      "resource_snapshots": 139,
+      "resource_span_sec": 27.657883844000025,
+      "resources": {
+        "per_process": {
+          "sub": {
+            "mean_cpu_pct": 1.3739301319773076,
+            "peak_rss_kib": 30696
+          },
+          "pub": {
+            "mean_cpu_pct": 1.4462422441866396,
+            "peak_rss_kib": 30508
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 2.8201723761639474,
+          "peak_rss_kib": 61204
+        },
+        "total": {
+          "mean_cpu_pct": 2.8201723761639474,
+          "peak_rss_kib": 61204
+        }
+      },
+      "csv": "rmw_fastdds_64B.csv"
+    },
+    {
+      "mode": "fastdds",
+      "rmw": "rmw_fastrtps_cpp",
+      "payload_bytes": 4096,
+      "domain_id": 147,
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 108.377,
+        "p99_latency_us": 259.298,
+        "p999_latency_us": 677.345,
+        "max_latency_us": 2463.072
+      },
+      "resource_snapshots": 139,
+      "resource_span_sec": 27.6568896330009,
+      "resources": {
+        "per_process": {
+          "sub": {
+            "mean_cpu_pct": 1.482451589606004,
+            "peak_rss_kib": 30584
+          },
+          "pub": {
+            "mean_cpu_pct": 1.4101368779179062,
+            "peak_rss_kib": 30484
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 2.89258846752391,
+          "peak_rss_kib": 61068
+        },
+        "total": {
+          "mean_cpu_pct": 2.89258846752391,
+          "peak_rss_kib": 61068
+        }
+      },
+      "csv": "rmw_fastdds_4096B.csv"
+    },
+    {
+      "mode": "fastdds",
+      "rmw": "rmw_fastrtps_cpp",
+      "payload_bytes": 65536,
+      "domain_id": 148,
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 115.884,
+        "p99_latency_us": 317.213,
+        "p999_latency_us": 1603.21,
+        "max_latency_us": 1709.972
+      },
+      "resource_snapshots": 154,
+      "resource_span_sec": 30.663188552000065,
+      "resources": {
+        "per_process": {
+          "sub": {
+            "mean_cpu_pct": 1.6632321166962731,
+            "peak_rss_kib": 30812
+          },
+          "pub": {
+            "mean_cpu_pct": 1.5327825389161733,
+            "peak_rss_kib": 30724
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 3.1960146556124465,
+          "peak_rss_kib": 61536
+        },
+        "total": {
+          "mean_cpu_pct": 3.1960146556124465,
+          "peak_rss_kib": 61536
+        }
+      },
+      "csv": "rmw_fastdds_65536B.csv"
+    },
+    {
+      "mode": "zenoh",
+      "rmw": "rmw_zenoh_cpp",
+      "payload_bytes": 64,
+      "domain_id": 149,
+      "router_endpoint": "tcp/127.0.0.1:37509",
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 150.596,
+        "p99_latency_us": 432.422,
+        "p999_latency_us": 1801.754,
+        "max_latency_us": 2773.386
+      },
+      "resource_snapshots": 138,
+      "resource_span_sec": 27.462758020001274,
+      "resources": {
+        "per_process": {
+          "router": {
+            "mean_cpu_pct": 0.0,
+            "peak_rss_kib": 15720
+          },
+          "sub": {
+            "mean_cpu_pct": 1.8934733344017423,
+            "peak_rss_kib": 27312
+          },
+          "pub": {
+            "mean_cpu_pct": 1.7114085907092669,
+            "peak_rss_kib": 26716
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 3.6048819251110094,
+          "peak_rss_kib": 54028
+        },
+        "total": {
+          "mean_cpu_pct": 3.6048819251110094,
+          "peak_rss_kib": 69748
+        }
+      },
+      "csv": "rmw_zenoh_64B.csv"
+    },
+    {
+      "mode": "zenoh",
+      "rmw": "rmw_zenoh_cpp",
+      "payload_bytes": 4096,
+      "domain_id": 150,
+      "router_endpoint": "tcp/127.0.0.1:53857",
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 126.411,
+        "p99_latency_us": 348.684,
+        "p999_latency_us": 920.501,
+        "max_latency_us": 1186.319
+      },
+      "resource_snapshots": 138,
+      "resource_span_sec": 27.462125157000628,
+      "resources": {
+        "per_process": {
+          "router": {
+            "mean_cpu_pct": 0.0,
+            "peak_rss_kib": 15740
+          },
+          "sub": {
+            "mean_cpu_pct": 1.5657928785252246,
+            "peak_rss_kib": 27304
+          },
+          "pub": {
+            "mean_cpu_pct": 1.529379090652545,
+            "peak_rss_kib": 26772
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 3.0951719691777697,
+          "peak_rss_kib": 54076
+        },
+        "total": {
+          "mean_cpu_pct": 3.0951719691777697,
+          "peak_rss_kib": 69816
+        }
+      },
+      "csv": "rmw_zenoh_4096B.csv"
+    },
+    {
+      "mode": "zenoh",
+      "rmw": "rmw_zenoh_cpp",
+      "payload_bytes": 65536,
+      "domain_id": 151,
+      "router_endpoint": "tcp/127.0.0.1:35971",
+      "latency": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "p50_latency_us": 185.09,
+        "p99_latency_us": 453.339,
+        "p999_latency_us": 1650.3,
+        "max_latency_us": 1995.257
+      },
+      "resource_snapshots": 138,
+      "resource_span_sec": 27.465484262000246,
+      "resources": {
+        "per_process": {
+          "router": {
+            "mean_cpu_pct": 0.0,
+            "peak_rss_kib": 15672
+          },
+          "sub": {
+            "mean_cpu_pct": 2.257378730648483,
+            "peak_rss_kib": 27408
+          },
+          "pub": {
+            "mean_cpu_pct": 2.038922724456694,
+            "peak_rss_kib": 26912
+          }
+        },
+        "pub_sub": {
+          "mean_cpu_pct": 4.296301455105177,
+          "peak_rss_kib": 54320
+        },
+        "total": {
+          "mean_cpu_pct": 4.296301455105177,
+          "peak_rss_kib": 69992
+        }
+      },
+      "csv": "rmw_zenoh_65536B.csv"
+    }
+  ]
+}

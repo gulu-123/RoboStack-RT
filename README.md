@@ -1,52 +1,176 @@
 # RoboStack-RT
 
-RoboStack-RT 是面向 Ubuntu 24.04 和 ROS 2 Jazzy 的纯软件差速底盘实时控制仿真项目。开发环境使用 GCC 13+、C++17、Colcon、GoogleTest 和 clang-format。
+RoboStack-RT 是基于 Ubuntu 24.04、ROS 2 Jazzy、`ros2_control` 与 Linux SocketCAN（CAN FD）的纯软件实时控制仿真与中间件基准测试平台。它在单台 Linux 主机上构建 **500 Hz 差速底盘控制闭环**，覆盖故障注入、自愈、调度压测与 RMW 对照。
 
-## 当前进度
+- **C++17** · Sans-I/O 分层 · `-Wall -Wextra -Wpedantic -Werror` · 驱动 `read()` / `write()` 热路径零堆分配
+- **CAN FD** · `vcan0`（MTU 72）· 显式小端序编解码与 CRC32 · 链路中断保活与故障自愈
+- **Linux 实时化** · `SCHED_FIFO(80)` · `mlockall` · 控制线程与模拟器分核
+- **可复现基准** · 内核 `SO_TIMESTAMPNS` · `stress-ng` · FastDDS 与 `rmw_zenoh` 对照
 
-- **Phase 1 已完成**。CAN FD 协议包、虚拟 CAN 脚本、单测和 CI 已验收。
-- **Phase 2 闭环联调已完成**。ROS 2 控制器以 500 Hz 配置运行，RViz2 接入模型和 TF。10 分钟长测中 RPDO 和 TPDO 序号连续；Controller Manager 有调度超期，实际 RPDO 为 499.316 Hz。
-- **Phase 3 进行中**。当前实现故障检测和自愈状态机，主线回归使用 `vcan0` 与用户态故障注入。
+## 系统架构
+
+```mermaid
+flowchart LR
+    B["robostack_bringup<br/>Launch · URDF · RViz2"]
+    D["diff_drive_controller"]
+    C["controller_manager<br/>500 Hz"]
+    H["robostack_hw_can<br/>pluginlib · 读写与自愈"]
+    V["vcan0<br/>CAN FD · MTU 72"]
+    M["robostack_motor_sim<br/>独立进程 · 500 Hz"]
+    P["robostack_protocol<br/>帧定义 · 编解码 · CRC32"]
+
+    D --> C --> H
+    H <-->|指令 / 反馈| V
+    V <--> M
+    B --> D
+    B --> C
+    B --> M
+    P -.-> H
+    P -.-> M
+
+    subgraph K["robostack_benchmark"]
+        J["vcan_jitter_probe<br/>SO_TIMESTAMPNS"]
+        Q["rmw_pub_node"] --> R["rmw_sub_node"]
+    end
+    V -.->|旁路采样 RPDO| J
+```
+
+控制指令与编码器反馈经虚拟 CAN 总线闭环。抖动探针旁路监听 RPDO。RMW 压测用独立的发布与订阅进程测量同机端到端延迟。
 
 ## 软件包
 
-| 包 | 职责 |
-| --- | --- |
-| `robostack_protocol` | 定义 CAN FD 报文，提供 C++17 编解码和 CRC 单测 |
-| `robostack_motor_sim` | 通过 SocketCAN 模拟左右电机和编码器反馈 |
-| `robostack_hw_can` | 连接 ros2_control 和虚拟 CAN，检测故障并恢复 |
-| `robostack_bringup` | 安装双轮 URDF、差速控制器参数、Launch 与 RViz2 配置 |
+| 软件包 | 职责 | 依赖边界 |
+| --- | --- | --- |
+| `robostack_protocol` | 定义 RPDO、TPDO、Heartbeat、EMCY，提供小端序编解码和 CRC32 | 纯 C++17，**零 ROS 运行时依赖** |
+| `robostack_motor_sim` | 模拟双轮惯性和编码器反馈，处理看门狗与故障锁存 | 依赖协议包与 Linux SocketCAN，**零 ROS 运行时依赖** |
+| `robostack_hw_can` | 通过 pluginlib 接入 `ros2_control`，检测故障并复位 | 依赖协议包与 ROS 2 硬件接口，可独立于模拟器构建 |
+| `robostack_bringup` | 安装 URDF、控制器参数、Launch 和 RViz2 配置 | 运行时组合驱动、模拟器和 ROS 2 控制组件 |
+| `robostack_benchmark` | 采集 CAN FD 周期抖动和 RMW 延迟、CPU、RSS | 抖动探针独立于 ROS 运行时，RMW 节点使用 `rclcpp` / `std_msgs` |
 
-## 快速启动
+## 核心实测成果
 
-在 Ubuntu 工作区根目录执行：
+### Phase 3 · 故障检测与自愈
+
+`vcan0` 上的丢帧、CRC 错误和链路中断三类故障回归 **20/20 轮通过**。丢帧急停最慢 **51.99 ms**，CRC 错误急停最慢 **5.36 ms**。断链期间保留驱动与 SocketCAN 描述符，链路恢复后的首条 RPDO 为零速急停。故障清除到恢复非零速度最慢 **29.76 ms**，20 轮均观测到 `kDisable` 解锁握手。 [故障回归报告](docs/fault_regression_report.md)
+
+### Phase 4 · 500 Hz 周期抖动
+
+在 6 vCPU Ubuntu VM 上，以 `stress-ng --cpu 4 --vm 1 --vm-bytes 128M` 施压，Baseline 和 RT-Tuned **各采集 100,000 个周期**。控制器日志和总线采样提供两种独立的超期统计。 [压测报告](docs/benchmark_report.md#1-500-hz-can-fd-控制周期抖动)
+
+| 指标 | Baseline | RT-Tuned | 降幅 |
+| --- | ---: | ---: | ---: |
+| `controller_manager` 超期告警 | 225 次 | 0 次 | 100% |
+| CAN FD 周期绝对抖动 P99 | 1,834.48 µs | 189.48 µs | **89.67%** |
+| CAN FD 周期绝对抖动 P99.9 | 3,052.50 µs | 471.67 µs | **84.55%** |
+
+![CAN FD 周期抖动 ECDF 与尾部对比](docs/benchmarks/jitter_cdf.svg)
+
+### Phase 4 · FastDDS 与 rmw_zenoh 同机对照
+
+两套 RMW 共用节点、载荷与 QoS，在 200 Hz 下按固定顺序各测三档载荷，合计 **30,000 条正式样本，序号无缺口**。本轮 FastDDS 的三档 P99 均较低。 [完整延迟与资源数据](docs/benchmark_report.md#2-fastdds-与-rmw_zenoh-同机对照)
+
+| 载荷 | FastDDS P99 | Zenoh P99 |
+| --- | ---: | ---: |
+| 64 B | 273.81 µs | 432.42 µs |
+| 4 KiB | 259.30 µs | 348.68 µs |
+| 64 KiB | 317.21 µs | 453.34 µs |
+
+Zenoh 的 Pub+Sub 峰值 RSS 为 **52.76–53.05 MiB**，FastDDS 为 **59.64–60.09 MiB**。Zenoh 路由器的峰值 RSS 为 **15.30–15.37 MiB**，采样窗口内平均 CPU 占用按两位小数显示为 **0.00%**。Zenoh 三进程同一时点的合计峰值 RSS 为 **68.11–68.35 MiB**。
+
+![FastDDS 与 Zenoh 对比](docs/benchmarks/rmw_comparison.svg)
+
+## 一键复现
+
+以下命令在 Ubuntu 24.04 的仓库根目录运行，环境需已安装 ROS 2 Jazzy、Colcon 与 rosdep。
+
+### 初始化、编译与测试
 
 ```bash
 source /opt/ros/jazzy/setup.bash
+rosdep update
+rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
+sudo apt install stress-ng python3-matplotlib ros-jazzy-rmw-fastrtps-cpp ros-jazzy-rmw-zenoh-cpp
 sudo ./scripts/setup_vcan.sh
 colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon test --event-handlers console_direct+
+colcon test-result --verbose
 source install/setup.bash
+```
+
+新安装的 rosdep 可先运行一次 `sudo rosdep init`。
+
+### 启动标准闭环与 RViz2
+
+```bash
 ros2 launch robostack_bringup bringup.launch.py
 ```
 
-在另一终端发布带时间戳的速度指令：
+在另一终端进入仓库根目录，用带当前时间戳的速度指令驱动底盘。
 
 ```bash
 source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+ros2 control list_controllers
+ros2 control list_hardware_interfaces
 ros2 topic pub --rate 20 /diff_drive_controller/cmd_vel \
   geometry_msgs/msg/TwistStamped \
-  '{header: auto, twist: {linear: {x: 0.25}, angular: {z: 0.0}}}'
+  '{header: auto, twist: {linear: {x: 0.25}, angular: {z: 0.4}}}'
 ```
 
-## 故障与自愈
-
-驱动从 `ACTIVE` 进入 `FAULT` 后持续发送零速 `EStop`。连续收到 10 帧合法且序号前进的反馈后，进入 `RECOVERING` 并发送零速 `Disable`。Socket 接受 `Disable` 后，序号前进的 `Ready` 或 `Running` 反馈使驱动恢复 `ACTIVE`。网卡 down/up 期间保留硬件插件和原 SocketCAN 文件描述符。
-
-回归方案在 `vcan0` 上用 `SIGSTOP` / `SIGCONT` 模拟丢帧、Python 注入错 CRC 帧模拟位翻转，并用 `ip link set vcan0 down/up` 模拟链路断开。长期验收指标见[工程任务书](docs/PROJECT_SPEC.md)，协作约束见[AGENTS.md](AGENTS.md)。
-
-## 驱动单测
+### 启动实时模式
 
 ```bash
-colcon test --packages-select robostack_hw_can --event-handlers console_direct+
-colcon test-result --test-result-base build/robostack_hw_can --verbose
+sudo ./scripts/setup_rt_limits.sh
 ```
+
+重新登录 Ubuntu 后，在仓库根目录开启实时模式。默认 CPU 1 用于控制线程，CPU 2 用于模拟器，可通过 `cm_cpu_core` 和 `sim_cpu_core` 调整。
+
+```bash
+ulimit -r -l
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+ros2 launch robostack_bringup bringup.launch.py enable_rt:=true use_rviz:=false
+```
+
+在另一终端查看调度类、实时优先级和当前所在 CPU。
+
+```bash
+ps -eLo pid,tid,cls,rtprio,psr,comm | grep -E 'ros2_control|robostack_motor'
+```
+
+### 运行故障回归与基准压测
+
+先停止手动启动的闭环、速度发布器和压测进程。以下脚本自行编排进程，复跑产物写入独立目录。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+sudo -v
+results=$(mktemp -d)
+
+./scripts/run_fault_regression.py --interface vcan0 --rounds 20 \
+  --csv-out "$results/fault_regression_results.csv" \
+  --report-out "$results/fault_regression_report.md"
+
+ros2 run robostack_benchmark run_jitter_benchmark.py \
+  --interface vcan0 --samples 100000 --warmup 1000 --out-dir "$results"
+
+ros2 run robostack_benchmark run_rmw_benchmark.py \
+  --payloads 64,4096,65536 --rate 200 --samples 5000 --warmup 500 \
+  --out-dir "$results"
+
+python3 scripts/plot_benchmarks.py --mode all \
+  --baseline "$results/jitter_baseline.csv" \
+  --rt-tuned "$results/jitter_rt_tuned.csv" --meta "$results/jitter_meta.json" \
+  --rmw-meta "$results/rmw_meta.json" --out-dir "$results"
+printf 'Results: %s\n' "$results"
+```
+
+## 文档导航
+
+- [工程任务书与阶段验收](docs/PROJECT_SPEC.md)
+- [CAN FD 协议规范](docs/protocol_spec.md)
+- [20 轮故障回归报告](docs/fault_regression_report.md)
+- [Phase 4 压测报告与原始数据索引](docs/benchmark_report.md)
+- [实时化调优架构决策 ADR 002](docs/adr/002-rt-tuning-strategy.md)
+- [仓库协作与实时安全规范](AGENTS.md)
