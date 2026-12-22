@@ -1,0 +1,43 @@
+// Native x86-64 ABI: asm/unistd_64.h. CanFdSocket::write_frame uses write.
+// Check sudo bpftrace -lv 'tracepoint:raw_syscalls:sys_enter' and sys_exit.
+// $1 = FIFO TID, $2 = minimum printed duration (us), not a count filter.
+#define NR_WRITE 1
+#define NR_SENDTO 44
+
+BEGIN { printf("READY,write,%d,%llu\n", $1, nsecs(monotonic)); }
+
+tracepoint:raw_syscalls:sys_enter
+/tid == $1 && (args.id == NR_WRITE || args.id == NR_SENDTO)/
+{
+  $now = nsecs(monotonic);
+  @entries[args.id] = count();
+  if (@last_w_enter[tid]) {
+    @write_interval_us = hist(($now - @last_w_enter[tid]) / 1000);
+  }
+  @last_w_enter[tid] = $now;
+  @w_enter[tid] = $now;
+  @number[tid] = args.id;
+}
+
+tracepoint:raw_syscalls:sys_exit
+/tid == $1 && @w_enter[tid] && args.id == @number[tid]/
+{
+  $now = nsecs(monotonic);
+  $us = ($now - @w_enter[tid]) / 1000;
+  @exits[args.id] = count();
+  @write_lat_us = hist($us);
+  if ($us >= $2) {
+    printf("EVENT,WRITE_SPIKE,%llu,%llu,%lld,%d\n",
+           $now, $us, args.ret, cpu);
+  }
+  delete(@w_enter[tid]);
+  delete(@number[tid]);
+}
+
+END
+{
+  clear(@number);
+  clear(@w_enter);
+  clear(@last_w_enter);
+  printf("END,write,%d,%llu\n", $1, nsecs(monotonic));
+}

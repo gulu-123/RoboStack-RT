@@ -79,6 +79,14 @@ Zenoh 的 Pub+Sub 峰值 RSS 为 **52.76–53.05 MiB**，FastDDS 为 **59.64–6
 
 ![FastDDS 与 Zenoh 对比](docs/benchmarks/rmw_comparison.svg)
 
+### Phase 5 & 6 · 无锁遥测与 RoboTrace 内核观测
+
+v1.1.0 增加按需开启的 SPSC 发送记录器与 eBPF 调度时间线。三轮开启记录的实验写入
+306,157 帧，队列零丢弃。62 次长接收间隔中，60 次发送入口间隔已超过 2.5 ms。
+独立调度追踪轮的 64 次异常均未命中 ≥500 µs 的调度事件，宿主机抢占尚待验证。
+该轮 P99.9 比无追踪时高 209.061 µs，建议按需挂载。
+详见[诊断报告](docs/robotrace/reports/phase5_6_diagnosis.md)与[复跑指南](tools/robotrace/README.md)。
+
 ## 一键复现
 
 以下命令在 Ubuntu 24.04 的仓库根目录运行，环境需已安装 ROS 2 Jazzy、Colcon 与 rosdep。
@@ -167,6 +175,9 @@ printf 'Results: %s\n' "$results"
 ```
 
 ## 文档导航
+
+- [Phase 5 & 6 · 无锁遥测和内核归因报告](docs/robotrace/reports/phase5_6_diagnosis.md)
+- [RoboTrace · A/B 压测、eBPF 采集与时间线回放](tools/robotrace/README.md)
 
 - [工程任务书与阶段验收](docs/PROJECT_SPEC.md)
 - [CAN FD 协议规范](docs/protocol_spec.md)
