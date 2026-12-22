@@ -2,6 +2,21 @@
 
 RoboStack-RT 是基于 Ubuntu 24.04、ROS 2 Jazzy、`ros2_control` 与 Linux SocketCAN（CAN FD）的纯软件实时控制仿真与中间件基准测试平台。它在单台 Linux 主机上构建 **500 Hz 差速底盘控制闭环**，覆盖故障注入、自愈、调度压测与 RMW 对照。
 
+![RoboStack-RT MuJoCo 500 Hz CAN FD Demo](docs/mujoco_demo.gif)
+
+**v2.0.0** 保持 C++ `robostack_hw_can` 零改动，通过原生 `vcan0` CAN FD 驱动 Python MuJoCo 小车，按 500 Hz 目标频率运行，完整复现故障急停与 `kDisable` 握手自愈。
+
+[运行 MuJoCo 演示](tools/mujoco_sim/README.md) · [实时性能基准](docs/benchmark_report.md) · [长尾诊断](docs/robotrace/reports/phase5_6_diagnosis.md)
+
+## v2.0.0 里程碑与实测结果
+
+| 阶段 | 实现 | 实测结果与边界 |
+| --- | --- | --- |
+| 1～4 · 实时控制 | Sans-I/O 协议、500 Hz 闭环、`mlockall`、`SCHED_FIFO(80)` 与分核 | `stress-ng` 负载下，控制器超期告警从 225 次降至 0 次，绝对抖动 P99 下降 89.67%。FastDDS 与 Zenoh 按固定顺序同机对照，共 30,000 条样本。 |
+| 5 · 无锁遥测 | C++17 `SpscRingBuffer`、`acquire/release`、`alignas(64)` 与 CFS 后台写盘 | AB/BA/AB 对照共记录 306,157 帧，0 丢弃。开启后 P99 均值上升 4.59%，落在基线轮间范围。62 次 RX 长间隔中，60 次（96.77%）在进入 `send_rpdo` 前已超过 2.5 ms。 |
+| 6 · RoboTrace | `bpftrace` 关联唤醒与上下文切换 | 101,553 次唤醒中 99.65% 在 16 µs 内上 CPU，未记录到可运行切出后再切入的样本。64 次异常均未命中 ≥500 µs 调度事件。宿主机 vCPU 抢占待验证。追踪轮 P99 增加 51.77 µs。 |
+| 7 · MuJoCo | 通过 CAN FD 切换电机后端，支持交互窗口、轮速 HUD 和离屏录制 | 两轮演示均在 8.000 s 注入故障，9.504 s 确认轮速恢复，模拟器发送丢弃为 0。GIF 轮出现一次控制器超期告警。 |
+
 - **C++17** · Sans-I/O 分层 · `-Wall -Wextra -Wpedantic -Werror` · 驱动 `read()` / `write()` 热路径零堆分配
 - **CAN FD** · `vcan0`（MTU 72）· 显式小端序编解码与 CRC32 · 链路中断保活与故障自愈
 - **Linux 实时化** · `SCHED_FIFO(80)` · `mlockall` · 控制线程与模拟器分核
@@ -21,7 +36,8 @@ flowchart LR
 
     D --> C --> H
     H <-->|指令 / 反馈| V
-    V <--> M
+    V <-->|默认| M
+    V <-->|可选| MJ["tools/mujoco_sim<br/>Python · MuJoCo · 2 ms"]
     B --> D
     B --> C
     B --> M
@@ -35,7 +51,7 @@ flowchart LR
     V -.->|旁路采样 RPDO| J
 ```
 
-控制指令与编码器反馈经虚拟 CAN 总线闭环。抖动探针旁路监听 RPDO。RMW 压测用独立的发布与订阅进程测量同机端到端延迟。
+同一接口只启动一个电机后端。选择 MuJoCo 时通过 `launch_sim:=false` 关闭默认模拟器。控制指令与编码器反馈经虚拟 CAN 总线闭环。抖动探针旁路监听 RPDO。RMW 压测用独立的发布与订阅进程测量同机端到端延迟。
 
 ## 软件包
 
@@ -107,6 +123,16 @@ source install/setup.bash
 
 新安装的 rosdep 可先运行一次 `sudo rosdep init`。
 
+### 一键运行 MuJoCo 小车
+
+完成上面的编译与环境加载后，按[安装指南](tools/mujoco_sim/README.md)准备 Python 环境。确认 `vcan0` 空闲，再从 Ubuntu 图形终端运行。
+
+```bash
+build/mj-env/bin/python tools/mujoco_sim/run_demo.py --viewer
+```
+
+无窗口录制可改用 `--record build/mujoco_demo.mp4`。演示依次执行前进、转向、故障制动、握手恢复和停车。物理步长为 2 ms，录制时先采样状态，控制结束后再渲染。顶部 GIF 已压缩为 12 FPS。
+
 ### 启动标准闭环与 RViz2
 
 ```bash
@@ -176,9 +202,10 @@ printf 'Results: %s\n' "$results"
 
 ## 文档导航
 
+- [Phase 7 · MuJoCo 安装、交互仿真与录制](tools/mujoco_sim/README.md)
+
 - [Phase 5 & 6 · 无锁遥测和内核归因报告](docs/robotrace/reports/phase5_6_diagnosis.md)
 - [RoboTrace · A/B 压测、eBPF 采集与时间线回放](tools/robotrace/README.md)
-
 - [工程任务书与阶段验收](docs/PROJECT_SPEC.md)
 - [CAN FD 协议规范](docs/protocol_spec.md)
 - [20 轮故障回归报告](docs/fault_regression_report.md)
