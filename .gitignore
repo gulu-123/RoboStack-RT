@@ -4,3 +4,9 @@ log/
 
 # RoboTrace experiment outputs
 /tools/robotrace/runs/
+
+# Local Python environments, caches and video intermediates
+__pycache__/
+.pytest_cache/
+.venv/
+*.mp4

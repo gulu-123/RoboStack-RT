@@ -1,0 +1,110 @@
+<mujoco model="RoboStack RT">
+  <compiler angle="degree"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic"/>
+  <visual>
+    <global offwidth="800" offheight="448"/>
+    <quality shadowsize="1024" offsamples="2"/>
+    <headlight ambient=".44 .46 .52" diffuse=".53 .53 .53" specular=".15 .15 .15"/>
+    <map znear=".008" zfar="40"/>
+  </visual>
+  <statistic extent="1.2" center="0 0 .08"/>
+  <default>
+    <geom solref=".006 1" solimp=".95 .99 .001"/>
+    <default class="trim">
+      <geom contype="0" conaffinity="0" mass="0" type="box"/>
+    </default>
+  </default>
+  <asset>
+    <texture name="tiles" type="2d" builtin="checker" width="512" height="512"
+             rgb1=".20 .26 .33" rgb2=".23 .29 .36" mark="edge" markrgb=".43 .52 .60"/>
+    <material name="floor" texture="tiles" texuniform="true" texrepeat="2 2" specular=".06"/>
+    <material name="orange" rgba="1 .30 .025 1" specular=".42"/>
+    <material name="black" rgba=".055 .082 .12 1"/>
+    <material name="steel" rgba=".48 .56 .63 1"/>
+    <material name="tire" rgba=".026 .032 .045 1"/>
+    <material name="white" rgba=".89 .94 .96 1"/>
+    <material name="led" rgba=".09 1 .78 1" emission=".55"/>
+  </asset>
+  <worldbody>
+    <light pos="1 -2 4" dir="-.3 .4 -1" directional="true" diffuse=".8 .78 .73"/>
+    <geom type="plane" size="0 0 .1" material="floor"/>
+    <body name="chassis" pos="0 0 .0502">
+      <freejoint/>
+      <geom type="box" pos="-.036 0 .008" size=".169 .14 .028" material="black" mass="3.4"/>
+      <geom class="trim" pos="-.036 0 .047" size=".16 .138 .019" material="orange"/>
+      <geom class="trim" pos="-.042 0 .068" size=".115 .105 .004" material="black"/>
+      <geom class="trim" pos="-.077 0 .074" size=".071 .09 .004" material="steel"/>
+      <geom class="trim" pos="-.077 0 .079" size=".068 .087 .002" material="black"/>
+      <geom class="trim" type="cylinder" pos=".035 0 .084" size=".049 .013" material="steel"/>
+      <geom class="trim" type="cylinder" pos=".035 0 .105" size=".045 .012" material="black"/>
+      <geom class="trim" type="cylinder" pos=".035 0 .119" size=".045 .004" material="orange"/>
+      <geom class="trim" type="cylinder" pos=".035 0 .124" size=".019 .002" material="black"/>
+      <geom class="trim" pos=".135 0 .012" size=".009 .13 .022" material="tire"/>
+      <geom class="trim" pos=".145 .083 .021" size=".002 .031 .005" material="white"/>
+      <geom class="trim" pos=".145 -.083 .021" size=".002 .031 .005" material="white"/>
+      <geom class="trim" name="beacon" pos="-.174 0 .068" size=".006 .095 .003" rgba=".12 1 .76 1"/>
+      <geom class="trim" pos=".103 .017 .068" size=".006 .022 .003" euler="0 0 35" material="white"/>
+      <geom class="trim" pos=".103 -.017 .068" size=".006 .022 .003" euler="0 0 -35" material="white"/>
+      <geom class="trim" pos="-.056 -0.14 .045" size=".06 .002 .006" material="black"/>
+      <geom class="trim" pos="-.056 -0.143 .045" size=".043 .002 .002" material="led"/>
+      <geom class="trim" pos="-.035 -0.12 .067" size=".133 .003 .001" material="white"/>
+      <geom class="trim" pos="-.056 0.14 .045" size=".06 .002 .006" material="black"/>
+      <geom class="trim" pos="-.056 0.143 .045" size=".043 .002 .002" material="led"/>
+      <geom class="trim" pos="-.035 0.12 .067" size=".133 .003 .001" material="white"/>
+      <geom class="trim" pos="-0.130 0 .082" size=".004 .063 .0015" material="steel"/>
+      <geom class="trim" pos="-0.112 0 .082" size=".004 .063 .0015" material="steel"/>
+      <geom class="trim" pos="-0.094 0 .082" size=".004 .063 .0015" material="steel"/>
+      <geom class="trim" pos="-0.076 0 .082" size=".004 .063 .0015" material="steel"/>
+      <geom class="trim" pos="-0.058 0 .082" size=".004 .063 .0015" material="steel"/>
+      <geom class="trim" pos="-0.040 0 .082" size=".004 .063 .0015" material="steel"/>
+      <body name="caster" pos="-.169 0 -.029">
+        <joint type="ball" damping=".00002"/>
+        <geom type="sphere" size=".021" mass=".06" material="steel"/>
+      </body>
+      <body name="left_wheel" pos="0 0.17 0">
+        <joint name="left_wheel_joint" type="hinge" axis="0 1 0" damping=".002" armature=".0005"/>
+        <geom type="cylinder" size=".05 .021" euler="90 0 0" mass=".26" material="tire" friction="1.2 .002 .0001"/>
+        <geom class="trim" type="cylinder" size=".038 .022" euler="90 0 0" material="steel"/>
+        <geom class="trim" type="cylinder" size=".032 .023" euler="90 0 0" material="black"/>
+        <geom class="trim" type="box" pos="0 0.024 .019" size=".005 .002 .016" material="orange"/>
+        <geom class="trim" type="cylinder" size=".012 .026" euler="90 0 0" material="white"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.00000 0.0215 0.04400" euler="0 0 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.02200 0.0215 0.03811" euler="0 30 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.03811 0.0215 0.02200" euler="0 60 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.04400 0.0215 0.00000" euler="0 90 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.03811 0.0215 -0.02200" euler="0 120 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.02200 0.0215 -0.03811" euler="0 150 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.00000 0.0215 -0.04400" euler="0 180 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.02200 0.0215 -0.03811" euler="0 210 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.03811 0.0215 -0.02200" euler="0 240 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.04400 0.0215 -0.00000" euler="0 270 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.03811 0.0215 0.02200" euler="0 300 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.02200 0.0215 0.03811" euler="0 330 0" material="steel"/>
+      </body>
+      <body name="right_wheel" pos="0 -0.17 0">
+        <joint name="right_wheel_joint" type="hinge" axis="0 1 0" damping=".002" armature=".0005"/>
+        <geom type="cylinder" size=".05 .021" euler="90 0 0" mass=".26" material="tire" friction="1.2 .002 .0001"/>
+        <geom class="trim" type="cylinder" size=".038 .022" euler="90 0 0" material="steel"/>
+        <geom class="trim" type="cylinder" size=".032 .023" euler="90 0 0" material="black"/>
+        <geom class="trim" type="box" pos="0 -0.024 .019" size=".005 .002 .016" material="orange"/>
+        <geom class="trim" type="cylinder" size=".012 .026" euler="90 0 0" material="white"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.00000 -0.0215 0.04400" euler="0 0 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.02200 -0.0215 0.03811" euler="0 30 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.03811 -0.0215 0.02200" euler="0 60 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.04400 -0.0215 0.00000" euler="0 90 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.03811 -0.0215 -0.02200" euler="0 120 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.02200 -0.0215 -0.03811" euler="0 150 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="0.00000 -0.0215 -0.04400" euler="0 180 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.02200 -0.0215 -0.03811" euler="0 210 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.03811 -0.0215 -0.02200" euler="0 240 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.04400 -0.0215 -0.00000" euler="0 270 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.03811 -0.0215 0.02200" euler="0 300 0" material="steel"/>
+        <geom class="trim" type="box" size=".002 .001 .003" pos="-0.02200 -0.0215 0.03811" euler="0 330 0" material="steel"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <velocity name="left_wheel_motor" joint="left_wheel_joint" kv=".35" ctrlrange="-20 20" forcerange="-2 2"/>
+    <velocity name="right_wheel_motor" joint="right_wheel_joint" kv=".35" ctrlrange="-20 20" forcerange="-2 2"/>
+  </actuator>
+</mujoco>
