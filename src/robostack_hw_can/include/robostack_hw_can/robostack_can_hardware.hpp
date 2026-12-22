@@ -2,12 +2,14 @@
 #define ROBOSTACK_HW_CAN_ROBOSTACK_CAN_HARDWARE_HPP_
 
 #include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "hardware_interface/system_interface.hpp"
 #include "robostack_hw_can/can_fd_socket.hpp"
 #include "robostack_hw_can/can_hw_core.hpp"
+#include "robostack_hw_can/tx_trace_logger.hpp"
 
 namespace robostack::hw_can {
 
@@ -46,6 +48,7 @@ class RoboStackCanHardware : public hardware_interface::SystemInterface {
  private:
   std::string can_interface_ = "vcan0";
   CanFdSocket socket_;
+  std::unique_ptr<TxTraceLogger> tx_logger_;
   CanHwCore core_;
   std::array<double, 2> hw_positions_{};
   std::array<double, 2> hw_velocities_{};

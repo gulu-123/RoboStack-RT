@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
@@ -22,6 +23,13 @@ using hardware_interface::return_type;
 constexpr std::size_t kMaxRxPerCycle = 64;
 constexpr char kLoggerName[] = "RoboStackCanHardware";
 using Payload = std::array<std::uint8_t, protocol::kMaxFrameLength>;
+
+std::uint64_t monotonic_ns() noexcept {
+  timespec ts{};
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+    return 0;
+  return static_cast<std::uint64_t>(ts.tv_sec) * 1000000000ULL + ts.tv_nsec;
+}
 
 bool monotonic_ms(std::uint64_t& now_ms) noexcept {
   timespec time{};
@@ -166,12 +174,20 @@ CallbackReturn RoboStackCanHardware::on_activate(const rclcpp_lifecycle::State&)
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName), "Could not send the activation Disable frame");
     return CallbackReturn::ERROR;
   }
+  const char* path = std::getenv("ROBOSTACK_TX_TRACE_PATH");
+  if (path && *path) {
+    tx_logger_ = TxTraceLogger::open(path);
+    if (!tx_logger_)
+      RCLCPP_WARN(rclcpp::get_logger(kLoggerName), "Cannot start RoboTrace writer");
+  }
   return CallbackReturn::SUCCESS;
 }
 
 CallbackReturn RoboStackCanHardware::on_deactivate(const rclcpp_lifecycle::State&) {
   hw_commands_.fill(0.0);
-  if (send_rpdo(socket_, core_.deactivate()) != IoStatus::kOk) {
+  const auto result = send_rpdo(socket_, core_.deactivate());
+  tx_logger_.reset();
+  if (result != IoStatus::kOk) {
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName), "Could not send the deactivation Disable frame");
     return CallbackReturn::ERROR;
   }
@@ -179,6 +195,7 @@ CallbackReturn RoboStackCanHardware::on_deactivate(const rclcpp_lifecycle::State
 }
 
 CallbackReturn RoboStackCanHardware::on_cleanup(const rclcpp_lifecycle::State&) {
+  tx_logger_.reset();
   socket_.close();
   return CallbackReturn::SUCCESS;
 }
@@ -217,7 +234,16 @@ return_type RoboStackCanHardware::write(const rclcpp::Time&, const rclcpp::Durat
     return return_type::ERROR;
   }
   const auto tx = core_.prepare_tx(hw_commands_[0], hw_commands_[1], now_ms);
-  const auto command_result = send_rpdo(socket_, tx.command);
+  IoStatus command_result;
+  if (tx_logger_) {
+    const auto before = monotonic_ns();
+    command_result = send_rpdo(socket_, tx.command);
+    const auto after = monotonic_ns();
+    tx_logger_->record({tx.command.seq, before, after,
+                        static_cast<std::uint8_t>(command_result == IoStatus::kOk)});
+  } else {
+    command_result = send_rpdo(socket_, tx.command);
+  }
   if (command_result == IoStatus::kLinkDown) {
     core_.on_link_down(now_ms);
     return return_type::OK;

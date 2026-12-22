@@ -1,0 +1,61 @@
+// Check sudo bpftrace -lv 'tracepoint:sched:sched_wakeup'
+// and sudo bpftrace -lv 'tracepoint:sched:sched_switch' before use.
+// Linux 7.0.0-44: TASK_REPORT_MAX = 256. State 0 also covers yield.
+// $1 = TID, $2 = reporting threshold (us).
+BEGIN { printf("READY,sched,%d,%llu\n", $1, nsecs(monotonic)); }
+
+tracepoint:sched:sched_wakeup
+/args.pid == $1/
+{
+  @wakeup_ns[$1] = nsecs(monotonic);
+}
+
+tracepoint:sched:sched_switch
+/args.prev_pid == $1/
+{
+  @offcpu_ns[$1] = nsecs(monotonic);
+  @prev_state[$1] = args.prev_state;
+  @preempted_by[$1] = args.next_comm;
+  @next_id[$1] = args.next_pid;
+}
+
+tracepoint:sched:sched_switch
+/args.next_pid == $1/
+{
+  $now = nsecs(monotonic);
+  if (@wakeup_ns[$1]) {
+    $us = ($now - @wakeup_ns[$1]) / 1000;
+    @runq_lat_us = hist($us);
+    if ($us >= $2) {
+      printf("EVENT,WAKEUP_SPIKE,%llu,%llu,%s,%d,%d\n",
+             $now, $us, args.prev_comm, args.prev_pid, cpu);
+    }
+    delete(@wakeup_ns[$1]);
+  }
+  if (@offcpu_ns[$1]) {
+    if (@prev_state[$1] == 0 || @prev_state[$1] == 256) {
+      $delay = ($now - @offcpu_ns[$1]) / 1000;
+      @preempt_lat_us = hist($delay);
+      if ($delay >= $2) {
+        printf("EVENT,PREEMPT_SPIKE,%llu,%llu,%s,%d,%d\n",
+               $now, $delay, args.prev_comm, args.prev_pid, cpu);
+        printf("SWITCH_OUT,%llu,%lld,%d,%s\n",
+               $now, @prev_state[$1], @next_id[$1], @preempted_by[$1]);
+      }
+    }
+    delete(@offcpu_ns[$1]);
+    delete(@prev_state[$1]);
+    delete(@preempted_by[$1]);
+    delete(@next_id[$1]);
+  }
+}
+
+END
+{
+  clear(@wakeup_ns);
+  clear(@offcpu_ns);
+  clear(@prev_state);
+  clear(@preempted_by);
+  clear(@next_id);
+  printf("END,sched,%d,%llu\n", $1, nsecs(monotonic));
+}

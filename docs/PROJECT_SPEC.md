@@ -3,6 +3,7 @@
 > **文档用途**：本规范作为人类开发者与 GPT（ChatGPT / Codex 等）协作开发时的**唯一事实来源（Single Source of Truth）**。在每次开启新对话或分配开发任务时，请将本文件或 `AGENTS.md` 提供给 GPT，要求其严格遵守本文件定义的架构边界、实时性红线、目录结构与交付标准。
 
 * **项目名称**：`RoboStack-RT`（基于 `ros2_control`、CAN FD 与新一代中间件的机器人全栈实时控制仿真平台）
+* **当前版本**：v1.1.0（Phase 1～6 完成）
 * **目标环境**：Ubuntu 24.04 LTS（原生 Linux 优先）+ ROS 2 Jazzy + GCC 13+（C++17/20）
 * **硬件约束**：纯软件仿真（无物理外部硬件），基于 Linux `vcan` 或自定义虚拟 CAN 内核驱动 `wbcan`（支持 `debugfs` 故障注入）
 
@@ -18,6 +19,7 @@
   4. 通信断链看门狗、故障注入下的 E-Stop 安全停机与自动恢复状态机。
   5. Linux 实时化改造（`mlockall`、`SCHED_FIFO`、CPU 绑核）与 `stress-ng` 干扰下的抖动压测。
   6. `FastDDS`（默认）与 `rmw_zenoh` 的同条件端到端延迟、CPU 与内存基准对比。
+  7. 无锁 SPSC 发送遥测、同轮 TX/RX 间隔对齐及按需 eBPF 内核观测。
 * **Out-of-Scope（严禁 GPT 过度设计）**：
   * 不实现完整的 CiA 301/402 CANopen 协议栈（不写对象字典、EDS 解析器）。
   * 不引入 Gazebo/Isaac Sim 等重型物理引擎（仅使用 RViz2 + 轻量级 C++ 运动学模拟器）。
@@ -31,6 +33,8 @@
 | **Phase 2**<br>控制闭环（功能与帧连续性验收已完成） | 1. 实现 `robostack_motor_sim`（独立 C++ 物理模拟器）<br>2. 实现 `robostack_hw_can`（`ros2_control` 插件）<br>3. 编写 URDF、控制器 YAML 与 Launch 文件 | `robostack_motor_sim`、`robostack_hw_can`、`robostack_bringup` | 500Hz 控制循环连续运行 10 分钟无丢帧、无内存增长（RSS 稳定）；RViz2 模型响应速度指令平滑运动。 |
 | **Phase 3**<br>故障与自愈（已完成，实测 20/20） | 1. 实现反馈看门狗、序号停滞、连续 CRC、远端心跳和链路断开检测<br>2. 实现 `ACTIVE -> FAULT -> RECOVERING -> ACTIVE`<br>3. 在 `vcan0` 上编写用户态故障注入回归脚本 | 状态机更新、`scripts/run_fault_regression.py`、故障测试报告 | `SIGSTOP`/`SIGCONT` 模拟丢帧，Python 注入错 CRC 帧，`ip link set vcan0 down/up` 模拟链路断开。故障发生后 100ms 内触发急停，故障清除后 1s 内恢复，连续 20 轮通过率 100%。`wbcan` 为可选扩展。 |
 | **Phase 4**<br>实时与压测（已完成） | 1. 引入 `mlockall`、`SCHED_FIFO` 与 CPU 绑核配置<br>2. 编写 `stress-ng` 干扰下的抖动采样与 CDF 绘图脚本<br>3. 完成 `FastDDS` vs `rmw_zenoh` 同条件自动化 A/B 压测 | `robostack_benchmark`、[Phase 4 压测报告](benchmark_report.md)、`docs/benchmarks/` 原始数据与图表 | Baseline 与 RT-Tuned 各 100,000 个周期。FastDDS 与 Zenoh 各三档载荷，共 30,000 条样本，序号无缺口。报告包含抖动、端到端延迟、CPU 与 RSS。 |
+| **Phase 5**<br>无锁遥测（已完成） | SPSC 与异步落盘、发送分段、序号对齐 | TxTraceLogger 与 A/B 分析工具 | 6 轮交叉实验，核对丢弃、序号与发送结果，报告轮间波动 |
+| **Phase 6**<br>内核归因（已完成） | 识别 FIFO 线程、关联调度事件、量化追踪开销 | RoboTrace 与[综合报告](robotrace/reports/phase5_6_diagnosis.md) | 100,000 周期 sched 采集及无追踪对照，保留未解释窗口，空直方图不得用于推断 |
 
 Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
 
