@@ -3,7 +3,7 @@
 > **文档用途**：本规范作为人类开发者与 GPT（ChatGPT / Codex 等）协作开发时的**唯一事实来源（Single Source of Truth）**。在每次开启新对话或分配开发任务时，请将本文件或 `AGENTS.md` 提供给 GPT，要求其严格遵守本文件定义的架构边界、实时性红线、目录结构与交付标准。
 
 * **项目名称**：`RoboStack-RT`（基于 `ros2_control`、CAN FD 与新一代中间件的机器人全栈实时控制仿真平台）
-* **当前版本**：v2.0.0（Phase 1～7 完成）
+* **当前版本**：v2.1.0（Phase 1～8 完成）
 * **目标环境**：Ubuntu 24.04 LTS（原生 Linux 优先）+ ROS 2 Jazzy + GCC 13+（C++17/20）
 * **硬件约束**：纯软件仿真（无物理外部硬件），基于 Linux `vcan` 或自定义虚拟 CAN 内核驱动 `wbcan`（支持 `debugfs` 故障注入）
 
@@ -21,6 +21,7 @@
   6. `FastDDS`（默认）与 `rmw_zenoh` 的同条件端到端延迟、CPU 与内存基准对比。
   7. 无锁 SPSC 发送遥测、同轮 TX/RX 间隔对齐及按需 eBPF 内核观测。
   8. 可选 MuJoCo 后端通过原生 SocketCAN 复用现有帧协议，独立支持物理步进、故障握手和录制。
+  9. 黑匣子独立旁路采集与故障回放。响应耗时仅比较同源 CAN 内核时间戳，跨源展示使用各自触发锚点。
 * **Out-of-Scope（严禁 GPT 过度设计）**：
   * 不实现完整的 CiA 301/402 CANopen 协议栈（不写对象字典、EDS 解析器）。
   * 不引入 Gazebo / Isaac Sim。默认使用轻量级 C++ 模拟器，独立的 MuJoCo 工具不引入核心包依赖。
@@ -37,6 +38,7 @@
 | **Phase 5**<br>无锁遥测（已完成） | SPSC 与异步落盘、发送分段、序号对齐 | TxTraceLogger 与 A/B 分析工具 | 6 轮交叉实验，核对丢弃、序号与发送结果，报告轮间波动 |
 | **Phase 6**<br>内核归因（已完成） | 识别 FIFO 线程、关联调度事件、量化追踪开销 | RoboTrace 与[综合报告](robotrace/reports/phase5_6_diagnosis.md) | 100,000 周期 sched 采集及无追踪对照，保留未解释窗口，空直方图不得用于推断 |
 | **Phase 7**<br>物理仿真（已完成） | Python CAN FD 编解码、MuJoCo 2 ms 步进与录屏 | [模型与运行指南](../tools/mujoco_sim/README.md)、[演示](mujoco_demo.gif) | 协议与硬件包相对 v1.1.0 零差异，黄金向量和故障测试通过，实测急停、Disable 握手与恢复 |
+| **Phase 8**<br>机器人黑匣子（已完成） | 旁路缓存、EMCY 触发、异步写盘、诊断与回放 | `robostack_blackbox` 与[离线工具](../tools/blackbox/README.md) | 协议与硬件包相对 v2.0.0 零差异，覆盖前 10 s、后 5 s，验证 MCAP、三路零容量淘汰、20 s 冷却和回放 |
 
 Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
 
