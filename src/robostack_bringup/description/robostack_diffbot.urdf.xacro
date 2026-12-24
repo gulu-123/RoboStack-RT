@@ -3,6 +3,7 @@
   <xacro:arg name="can_interface" default="vcan0"/>
   <xacro:arg name="watchdog_timeout_ms" default="50"/>
   <xacro:arg name="max_vel_rad_s" default="20.0"/>
+  <xacro:arg name="recovery_ramp_rate_rad_s2" default="20.0"/>
 
   <xacro:property name="wheel_radius" value="0.05"/>
   <xacro:property name="wheel_width" value="0.03"/>
@@ -68,6 +69,7 @@
       <param name="can_interface">$(arg can_interface)</param>
       <param name="watchdog_timeout_ms">$(arg watchdog_timeout_ms)</param>
       <param name="max_vel_rad_s">$(arg max_vel_rad_s)</param>
+      <param name="recovery_ramp_rate_rad_s2">$(arg recovery_ramp_rate_rad_s2)</param>
     </hardware>
     <joint name="left_wheel_joint">
       <command_interface name="velocity"/>

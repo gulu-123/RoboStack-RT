@@ -5,7 +5,7 @@
 ## 1. 项目概况与环境
 * **目标**：基于 `ros2_control` + Linux `SocketCAN`（CAN FD）+ 虚拟电机模拟器 + `rmw_zenoh` 的全栈实时控制仿真平台（纯软件仿真，无物理硬件）。
 * **环境**：Ubuntu 24.04 LTS | ROS 2 Jazzy | GCC 13+ (C++17) | Colcon
-* **当前阶段**：v2.1.0（Phase 1～8 完成，MuJoCo 为可选仿真后端，write 兼容修补待特权复测）
+* **当前阶段**：v2.2.0（Phase 1～9 完成，wbcan 与恢复斜坡已验收。Phase 10 的 write_latency.bt 仍待特权复测。）
 
 ## 2. 常用构建与测试命令
 ```bash
@@ -18,6 +18,11 @@ colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 # 运行单元测试
 colcon test --event-handlers console_direct+
 colcon test-result --verbose
+
+# Phase 9 专项复测，使用普通用户，要求 wbcan 未加载。完整回归见 docs/adr/003-wbcan-kernel-fault-injection.md
+./scripts/verify_phase9.sh
+source install/setup.bash
+build/mj-env/bin/python tools/blackbox/run_blackbox_demo.py
 
 # Phase 8 黑匣子（按 tools/blackbox/README.md 准备环境，确保 vcan0 空闲）
 colcon test --packages-select robostack_protocol robostack_hw_can robostack_blackbox --return-code-on-test-failure

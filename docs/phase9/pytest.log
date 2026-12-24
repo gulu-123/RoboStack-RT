@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-7.4.4, pluggy-1.4.0 -- /usr/bin/python3
+rootdir: <workspace>
+plugins: typeguard-4.1.5, cov-4.1.0, colcon-core-0.21.3
+collecting ... collected 6 items
+
+tools/wbcan/test_wbcan.py::test_fd_echo PASSED                           [ 16%]
+tools/wbcan/test_wbcan.py::test_drop_matching_only PASSED                [ 33%]
+tools/wbcan/test_wbcan.py::test_three_bad_crcs_then_clean PASSED         [ 50%]
+tools/wbcan/test_wbcan.py::test_delayed_close PASSED                     [ 66%]
+tools/wbcan/test_wbcan.py::test_tx_pause PASSED                          [ 83%]
+tools/wbcan/test_wbcan.py::test_bus_off PASSED                           [100%]
+
+============================== 6 passed in 0.03s ===============================

@@ -14,3 +14,11 @@ __pycache__/
 # Triggered blackbox captures
 blackbox_records/
 rosbag/
+
+# External Kbuild artifacts
+/kernel/wbcan/*.o
+/kernel/wbcan/*.ko
+/kernel/wbcan/*.mod*
+/kernel/wbcan/.*.cmd
+/kernel/wbcan/Module.symvers
+/kernel/wbcan/modules.order

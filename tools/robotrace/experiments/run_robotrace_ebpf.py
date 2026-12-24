@@ -100,7 +100,7 @@ def stop_trace(process: ab.Child) -> None:
 
 def collect(args: argparse.Namespace, command: list[str], reader: Path,
             out: Path) -> dict[str, Any]:
-    bench.check_idle("vcan0")
+    bench.check_idle(args.interface)
     out.mkdir(parents=True, exist_ok=False)
     print(out, flush=True)
     env = os.environ.copy()
@@ -121,13 +121,13 @@ def collect(args: argparse.Namespace, command: list[str], reader: Path,
     try:
         launch = bench.start([
             "ros2", "launch", "robostack_bringup", "bringup.launch.py",
-            "use_rviz:=false", "can_interface:=vcan0", "enable_rt:=true",
+            "use_rviz:=false", f"can_interface:={args.interface}", "enable_rt:=true",
             f"cm_cpu_core:={args.cm_cpu_core}",
             f"sim_cpu_core:={args.sim_cpu_core}",
             f"rt_priority:={args.rt_priority}",
         ], env | {ab.KEY: str(tx)}, log)
         children.append(launch)
-        bench.wait_for_rpdo("vcan0", launch)
+        bench.wait_for_rpdo(args.interface, launch)
         tid, state = select_tid(log, args)
         settings.update(tid=tid, scheduler=state)
         meta.write_text(json.dumps(settings, default=str, indent=2))
@@ -158,7 +158,7 @@ def collect(args: argparse.Namespace, command: list[str], reader: Path,
         if tracer:
             bench.ensure_running(tracer, str(trace))
         process = bench.start([
-            str(reader), "--interface", "vcan0", "--can-id", "0x101",
+            str(reader), "--interface", args.interface, "--can-id", "0x101",
             "--rate", "500", "--samples", str(args.samples),
             "--warmup", str(args.warmup), "--out", str(rx),
         ], env, capture_log)
@@ -218,6 +218,7 @@ def collect(args: argparse.Namespace, command: list[str], reader: Path,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interface", default="vcan0")
     parser.add_argument("--probe", choices=tuple(FIELDS), default="sched")
     parser.add_argument("--samples", type=int, default=100000)
     parser.add_argument("--warmup", type=int, default=1000)
@@ -236,7 +237,7 @@ def main() -> None:
         parser.error("Choose a new output directory")
     signal.signal(signal.SIGTERM, ab.interrupt)
     command = preflight(args.probe, args.threshold_us)
-    bench.check_virtual_interface("vcan0")
+    bench.check_virtual_interface(args.interface)
     bench.executable("stress-ng")
     prefix = bench.checked(["ros2", "pkg", "prefix", "robostack_benchmark"])
     reader = Path(prefix) / "lib/robostack_benchmark/vcan_jitter_probe"

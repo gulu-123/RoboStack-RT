@@ -45,6 +45,10 @@ float wheel_command(double command, double limit) noexcept {
 
 CanHwCore::CanHwCore(const HwConfig& config) noexcept : config_(config) {
   const HwConfig defaults{};
+  if (!std::isfinite(config_.recovery_ramp_rate_rad_s2) ||
+      config_.recovery_ramp_rate_rad_s2 < 0.0) {
+    config_.recovery_ramp_rate_rad_s2 = 0.0;
+  }
   config_.heartbeat_period_ms = nonzero(config_.heartbeat_period_ms, defaults.heartbeat_period_ms);
   config_.heartbeat_timeout_ms =
       nonzero(config_.heartbeat_timeout_ms, defaults.heartbeat_timeout_ms);
@@ -77,6 +81,7 @@ protocol::RpdoCmd CanHwCore::deactivate() noexcept {
 }
 
 void CanHwCore::reset_feedback_tracking() noexcept {
+  ramp_active_ = false;
   has_fb_seq_ = false;
   last_fb_seq_ = 0;
   consecutive_crc_errors_ = 0;
@@ -102,6 +107,7 @@ protocol::RpdoCmd CanHwCore::stop_command(CtrlWord control) noexcept {
 }
 
 void CanHwCore::latch_fault(FaultReason reason) noexcept {
+  ramp_active_ = false;
   recovery_good_frames_ = 0;
   recovery_disable_sent_ = false;
   if (state_ != HwState::kFault) {
@@ -192,6 +198,11 @@ void CanHwCore::on_feedback(const std::uint8_t* data, std::uint8_t len,
   } else if (state_ == HwState::kRecovering && recovery_disable_sent_ && progressing &&
              message.status_word != protocol::StatusWord::kFault) {
     enter_active(now_ms);
+    if (config_.recovery_ramp_rate_rad_s2 > 0.0) {
+      ramp_active_ = true;
+      ramp_left_ = ramp_right_ = 0.0;
+      last_ramp_ms_ = now_ms;
+    }
   }
 }
 
@@ -240,6 +251,19 @@ TxActions CanHwCore::prepare_tx(double left_vel_cmd, double right_vel_cmd,
     const double limit = config_.max_vel_rad_s;
     tx.command = {++tx_seq_, wheel_command(left_vel_cmd, limit),
                   wheel_command(right_vel_cmd, limit), CtrlWord::kEnable};
+    if (ramp_active_) {
+      const auto elapsed = now_ms - std::min(now_ms, last_ramp_ms_);
+      const double dt = std::min<std::uint64_t>(elapsed, 50) * 1e-3;
+      const double delta = config_.recovery_ramp_rate_rad_s2 * dt;
+      last_ramp_ms_ = now_ms;
+      const double left = tx.command.left_vel_cmd;
+      const double right = tx.command.right_vel_cmd;
+      ramp_left_ = std::clamp(left, ramp_left_ - delta, ramp_left_ + delta);
+      ramp_right_ = std::clamp(right, ramp_right_ - delta, ramp_right_ + delta);
+      ramp_active_ = std::abs(left - ramp_left_) > 1e-4 || std::abs(right - ramp_right_) > 1e-4;
+      tx.command.left_vel_cmd = static_cast<float>(ramp_left_);
+      tx.command.right_vel_cmd = static_cast<float>(ramp_right_);
+    }
   } else {
     tx.command = stop_command(state_ == HwState::kFault ? CtrlWord::kEStop : CtrlWord::kDisable);
   }

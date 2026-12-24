@@ -3,7 +3,7 @@
 > **文档用途**：本规范作为人类开发者与 GPT（ChatGPT / Codex 等）协作开发时的**唯一事实来源（Single Source of Truth）**。在每次开启新对话或分配开发任务时，请将本文件或 `AGENTS.md` 提供给 GPT，要求其严格遵守本文件定义的架构边界、实时性红线、目录结构与交付标准。
 
 * **项目名称**：`RoboStack-RT`（基于 `ros2_control`、CAN FD 与新一代中间件的机器人全栈实时控制仿真平台）
-* **当前版本**：v2.1.0（Phase 1～8 完成）
+* **当前版本**：v2.2.0（Phase 1～9 完成）
 * **目标环境**：Ubuntu 24.04 LTS（原生 Linux 优先）+ ROS 2 Jazzy + GCC 13+（C++17/20）
 * **硬件约束**：纯软件仿真（无物理外部硬件），基于 Linux `vcan` 或自定义虚拟 CAN 内核驱动 `wbcan`（支持 `debugfs` 故障注入）
 
@@ -22,6 +22,7 @@
   7. 无锁 SPSC 发送遥测、同轮 TX/RX 间隔对齐及按需 eBPF 内核观测。
   8. 可选 MuJoCo 后端通过原生 SocketCAN 复用现有帧协议，独立支持物理步进、故障握手和录制。
   9. 黑匣子独立旁路采集与故障回放。响应耗时仅比较同源 CAN 内核时间戳，跨源展示使用各自触发锚点。
+  10. 可选 `wbcan` 内核故障注入、发送背压回归及握手成功后的双轮恢复斜坡。
 * **Out-of-Scope（严禁 GPT 过度设计）**：
   * 不实现完整的 CiA 301/402 CANopen 协议栈（不写对象字典、EDS 解析器）。
   * 不引入 Gazebo / Isaac Sim。默认使用轻量级 C++ 模拟器，独立的 MuJoCo 工具不引入核心包依赖。
@@ -39,6 +40,7 @@
 | **Phase 6**<br>内核归因（已完成） | 识别 FIFO 线程、关联调度事件、量化追踪开销 | RoboTrace 与[综合报告](robotrace/reports/phase5_6_diagnosis.md) | 100,000 周期 sched 采集及无追踪对照，保留未解释窗口，空直方图不得用于推断 |
 | **Phase 7**<br>物理仿真（已完成） | Python CAN FD 编解码、MuJoCo 2 ms 步进与录屏 | [模型与运行指南](../tools/mujoco_sim/README.md)、[演示](mujoco_demo.gif) | 协议与硬件包相对 v1.1.0 零差异，黄金向量和故障测试通过，实测急停、Disable 握手与恢复 |
 | **Phase 8**<br>机器人黑匣子（已完成） | 旁路缓存、EMCY 触发、异步写盘、诊断与回放 | `robostack_blackbox` 与[离线工具](../tools/blackbox/README.md) | 协议与硬件包相对 v2.0.0 零差异，覆盖前 10 s、后 5 s，验证 MCAP、三路零容量淘汰、20 s 冷却和回放 |
+| **Phase 9**<br>内核注入与恢复斜坡（已完成） | debugfs 故障注入、恢复指令限幅及闭环回归 | [ADR 003](adr/003-wbcan-kernel-fault-injection.md)、[验收数据](phase9/README.md) | 驱动专项 6/6、5 类故障各 4 轮全部通过，确认 Disable 握手。黑匣子复测最大指令步幅 0.040 rad/s，窗口内无序号缺口。 |
 
 Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
 
@@ -68,7 +70,10 @@ robostack-rt/
 │   └── adr/                         # 架构决策记录（Architecture Decision Records）
 │       ├── 001-canfd-protocol.md
 │       └── 002-rt-tuning-strategy.md
+├── kernel/wbcan/                    # 可选的 Kbuild 模块，独立于 ROS 2
+├── tools/wbcan/                     # 专项 pytest
 ├── scripts/
+│   ├── verify_phase9.sh             # 模块专项测试与日志归档
 │   ├── setup_vcan.sh                # 一键创建并配置 vcan0 (CAN FD, MTU=72)
 │   ├── run_fault_regression.py      # 自动化故障注入与自愈回归测试
 │   └── plot_benchmarks.py           # 压测数据可视化（生成 PNG/SVG 图表）
@@ -125,6 +130,7 @@ robostack-rt/
   * `ACTIVE` 在有效反馈超过 50ms、远端心跳超过 200ms、连续 3 次反馈 CRC 错误、观测到同一序列号后又连续收到 5 帧相同序列号、有效非零 EMCY、反馈故障态或链路断开时进入 `FAULT`。合法反馈清零 CRC 计数，序列号变化清零停滞计数。
   * `FAULT` 持续发送零速 `EStop`。连续 10 帧合法且序号前进的反馈后切入 `RECOVERING`，允许反馈仍携带 `kFault`。重复或倒退的序列号、坏反馈、EMCY、链路断开或反馈超时会打断累计。
   * `RECOVERING` 发送零速 `Disable` 清除电机侧故障锁存。发送成功后收到序号前进的 `kReady` 或 `kRunning` 反馈才返回 `ACTIVE`。反馈或心跳超时、CRC 或序号达到阈值、EMCY 及链路断开都会使恢复重新进入 `FAULT`。
+  * 仅在 `RECOVERING -> ACTIVE` 后按 `recovery_ramp_rate_rad_s2` 从零限制双轮指令。核心默认 0，Xacro 默认 20 rad/s²。单步时间上限 50 ms，双轮误差均不超过 0.0001 rad/s 时退出斜坡。故障或去激活立即取消斜坡。
   * SocketCAN 遇到 `ENETDOWN`、`ENETUNREACH` 或 `ENODEV` 时，`read()` / `write()` 通知状态机并向 Controller Manager 返回 `OK`。对同一 `ifindex` 执行 down/up 后沿用原文件描述符，热路径不重建 Socket。不可恢复的传输错误返回 `ERROR`。
 
 ---
