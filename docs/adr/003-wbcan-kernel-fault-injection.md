@@ -1,6 +1,6 @@
 # ADR 003 · 基于 wbcan 的 CAN FD 故障注入
 
-Phase 9，目标 v2.2.0。2026-12-24 已完成[虚拟机验收](../phase9/README.md)。
+Phase 9，v2.2.0。2026-12-24 已完成[虚拟机验收](../phase9/README.md)。
 
 ## 背景与选择
 
