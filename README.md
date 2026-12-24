@@ -8,6 +8,12 @@ RoboStack-RT 是基于 Ubuntu 24.04、ROS 2 Jazzy、`ros2_control` 与 Linux Soc
 
 [黑匣子快速运行](tools/blackbox/README.md) · [运行 MuJoCo 演示](tools/mujoco_sim/README.md) · [实时性能基准](docs/benchmark_report.md) · [长尾诊断](docs/robotrace/reports/phase5_6_diagnosis.md)
 
+## Phase 9 · 内核故障注入与恢复斜坡（开发分支）
+
+可选内核模块 `wbcan` 支持定向丢帧、载荷损坏、延迟和发送背压。虚拟机上 6 项驱动专项测试、20 轮闭环回归全部通过。
+在原 `vcan0` 黑匣子演示中，恢复时轮速指令的最大单步变化从 3.600 降至 0.040 rad/s，重新使能后 179.980 ms 达到目标。
+[验收记录及实测数据](docs/phase9/README.md) · [驱动设计和复现命令](docs/adr/003-wbcan-kernel-fault-injection.md)
+
 ## v2.1.0 里程碑与实测结果
 
 | 阶段 | 实现 | 实测结果与边界 |

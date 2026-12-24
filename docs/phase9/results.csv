@@ -1,0 +1,21 @@
+round,fault_type,estop_latency_ms,saw_disable_handshake,recovery_latency_ms,passed,notes
+1,frame_drop,56.224,true,34.042,true,zero-speed EStop observed
+2,crc_error,12.733,true,27.969,true,zero-speed EStop observed
+3,link_down,10.458,true,36.468,true,no traffic during DOWN; latency measured from UP request
+4,kernel_delay_spike,56.654,true,33.859,true,zero-speed EStop observed
+5,tx_backpressure_enobufs,8.033,true,34.031,true,ENOBUFS observed; EStop timed from TX resume request
+6,frame_drop,56.927,true,33.875,true,zero-speed EStop observed
+7,crc_error,13.168,true,27.978,true,zero-speed EStop observed
+8,link_down,9.844,true,33.848,true,no traffic during DOWN; latency measured from UP request
+9,kernel_delay_spike,56.929,true,33.936,true,zero-speed EStop observed
+10,tx_backpressure_enobufs,6.410,true,34.402,true,ENOBUFS observed; EStop timed from TX resume request
+11,frame_drop,58.427,true,33.935,true,zero-speed EStop observed
+12,crc_error,11.128,true,27.964,true,zero-speed EStop observed
+13,link_down,8.168,true,34.146,true,no traffic during DOWN; latency measured from UP request
+14,kernel_delay_spike,57.552,true,33.992,true,zero-speed EStop observed
+15,tx_backpressure_enobufs,6.178,true,34.153,true,ENOBUFS observed; EStop timed from TX resume request
+16,frame_drop,57.497,true,33.904,true,zero-speed EStop observed
+17,crc_error,11.571,true,26.354,true,zero-speed EStop observed
+18,link_down,6.888,true,32.901,true,no traffic during DOWN; latency measured from UP request
+19,kernel_delay_spike,58.586,true,33.662,true,zero-speed EStop observed
+20,tx_backpressure_enobufs,7.791,true,33.785,true,ENOBUFS observed; EStop timed from TX resume request

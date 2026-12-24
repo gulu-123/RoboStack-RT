@@ -16,6 +16,7 @@ struct HwConfig {
   std::uint32_t max_consecutive_crc_errors = 3;
   std::uint32_t max_seq_stall_frames = 5;
   std::uint32_t recovery_valid_frames = 10;
+  double recovery_ramp_rate_rad_s2 = 0.0;
 };
 
 /** @brief Driver state used to select the outgoing control word. */
@@ -109,6 +110,10 @@ class CanHwCore {
   protocol::RpdoCmd stop_command(protocol::CtrlWord control) noexcept;
 
   HwConfig config_;
+  bool ramp_active_ = false;
+  double ramp_left_ = 0.0;
+  double ramp_right_ = 0.0;
+  std::uint64_t last_ramp_ms_ = 0;
   HwState state_ = HwState::kInactive;
   FaultReason fault_reason_ = FaultReason::kNone;
   double left_pos_ = 0.0;

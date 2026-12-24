@@ -1,0 +1,6 @@
+12月 24 16:03:47 ubuntu-vm kernel: CAN device driver interface
+12月 24 16:03:47 ubuntu-vm kernel: can: controller area network core
+12月 24 16:03:47 ubuntu-vm kernel: NET: Registered PF_CAN protocol family
+12月 24 16:03:47 ubuntu-vm kernel: can: raw protocol
+12月 24 16:03:47 ubuntu-vm kernel: wbcan: loading out-of-tree module taints kernel.
+12月 24 16:03:47 ubuntu-vm kernel: wbcan: module verification failed: signature and/or required key missing - tainting kernel

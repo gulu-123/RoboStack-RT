@@ -35,6 +35,7 @@ SO_TIMESTAMPNS = getattr(socket, "SO_TIMESTAMPNS", 35)
 SO_RXQ_OVFL = getattr(socket, "SO_RXQ_OVFL", 40)
 NS_PER_MS = 1_000_000
 FAULTS = ("frame_drop", "crc_error", "link_down")
+KERNEL_FAULTS = FAULTS + ("kernel_delay_spike", "tx_backpressure_enobufs")
 FIELDS = (
     "round", "fault_type", "estop_latency_ms", "saw_disable_handshake",
     "recovery_latency_ms", "passed", "notes",
@@ -84,16 +85,25 @@ class Link:
         self.ip = ip
         self.prefix = [] if os.geteuid() == 0 else ["sudo", "-n"]
         info = self.inspect()
-        if info.get("linkinfo", {}).get("info_kind") != "vcan":
+        self.kind = info.get("linkinfo", {}).get("info_kind")
+        if self.kind not in ("vcan", "wbcan"):
             raise RegressionError(
                 f"{interface} must be a virtual CAN interface"
             )
         if info.get("mtu") != 72 or "UP" not in info.get("flags", ()):
             raise RegressionError(
-                f"{interface} must be UP with MTU 72; run sudo "
-                "./scripts/setup_vcan.sh for vcan0"
+                f"{interface} must be UP with MTU 72"
             )
         self.index = info["ifindex"]
+
+    def control(self, name: str, value: int) -> None:
+        path = Path("/sys/kernel/debug/wbcan") / self.interface / name
+        result = subprocess.run(
+            [*self.prefix, "tee", str(path)], input=f"{value}\n",
+            capture_output=True, text=True, timeout=3,
+        )
+        if result.returncode:
+            raise RegressionError(f"{name}: {result.stderr.strip()}")
 
     def inspect(self) -> dict[str, Any]:
         result = subprocess.run(
@@ -181,6 +191,18 @@ class Bus:
                     or not math.isfinite(left) or not math.isfinite(right)):
                 raise RegressionError("invalid RPDO_CMD observed")
             yield CommandFrame(at_ns, left, right, word)
+
+    def require_enobufs(self) -> None:
+        # Fill the paused FIFO before it can buffer a recovery streak of TPDOs.
+        probe = CANFD.pack(0x555, 1, 4, 0, 0, b"\0")
+        for _ in range(128):
+            try:
+                self.sock.send(probe, socket.MSG_DONTWAIT)
+            except OSError as exc:
+                if exc.errno == errno.ENOBUFS:
+                    return
+                raise
+        raise RegressionError("no ENOBUFS; check tc qdisc and tx_pause")
 
     def inject_crc(self) -> None:
         start = time.monotonic()
@@ -310,6 +332,36 @@ def observe_recovery(
     raise RegressionError("nonzero Enable not seen after fault clearance")
 
 
+def kernel_fault(
+    row: Result, bus: Bus, link: Link, args: argparse.Namespace,
+) -> int:
+    if row.fault_type == "tx_backpressure_enobufs":
+        link.control("tx_pause", 1)
+        bus.require_enobufs()
+        time.sleep(0.065)  # Let both 50 ms watchdogs expire while TX is paused.
+        clear = time.time_ns()
+        link.control("tx_pause", 0)
+        require_estop(bus, row, clear, time.monotonic() + args.estop_limit_ms / 1000,
+                      args.estop_limit_ms)
+        return clear
+
+    link.control("filter_can_id", 0x201)
+    name, value = {
+        "frame_drop": ("drop_next_n", 100),
+        "crc_error": ("corrupt_next_n", 3),
+        "kernel_delay_spike": ("delay_us", 60000),
+    }[row.fault_type]
+    link.control(name, value)
+    started = time.time_ns()
+    link.control("enable", 1)
+    require_estop(bus, row, started, time.monotonic() + args.estop_limit_ms / 1000,
+                  args.estop_limit_ms)
+    # Discard in-flight delayed feedback before allowing fresh TPDOs.
+    clear = time.time_ns()
+    link.control("reset", 1)
+    return clear
+
+
 def run_round(
     row: Result, bus: Bus, link: Link, simulator: subprocess.Popen[bytes],
     processes: Processes, args: argparse.Namespace,
@@ -333,6 +385,9 @@ def run_round(
         require_estop(bus, row, clear, recovery_deadline,
                       args.recovery_limit_ms, first_only=True)
         link.verify(True)
+    elif args.backend == "wbcan":
+        clear = kernel_fault(row, bus, link, args)
+        recovery_deadline = time.monotonic() + args.recovery_limit_ms / 1000
     else:
         try:
             started = time.time_ns()
@@ -353,11 +408,16 @@ def run_round(
     observe_recovery(
         bus, row, clear, recovery_deadline, args.recovery_limit_ms
     )
+    if args.backend == "wbcan" and not row.saw_disable_handshake:
+        raise RegressionError("missing recovery Disable")
     processes.check()
     row.passed = True
     row.notes = (
         "no traffic during DOWN; latency measured from UP request"
-        if row.fault_type == "link_down" else "zero-speed EStop observed"
+        if row.fault_type == "link_down" else
+        "ENOBUFS observed; EStop timed from TX resume request"
+        if row.fault_type == "tx_backpressure_enobufs" else
+        "zero-speed EStop observed"
     )
 
 
@@ -400,6 +460,8 @@ def duration(value: str) -> float:
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--interface", default="vcan0")
+    parser.add_argument("--backend", choices=("auto", "userspace", "wbcan"),
+                        default="auto")
     parser.add_argument("--rounds", type=int, default=20)
     parser.add_argument(
         "--csv-out", type=Path,
@@ -451,26 +513,29 @@ def write_reports(
 
     passed = sum(row.passed for row in rows)
     lines = [
-        "# RoboStack-RT Phase 3 fault regression", "",
+        "# RoboStack-RT fault regression", "",
         f"- Time: {datetime.now().astimezone().isoformat(timespec='seconds')}",
         f"- Kernel: {platform.release()} ({platform.machine()})",
         f"- Python: {platform.python_version()}",
         f"- ROS distro: {env.get('ROS_DISTRO', 'unset')}",
         f"- ROS domain: {env.get('ROS_DOMAIN_ID', '0')}",
         f"- RMW: {env.get('RMW_IMPLEMENTATION', 'default')}",
+        f"- Backend: {args.backend}",
         f"- Interface: {args.interface} / CAN FD MTU 72",
         f"- Pass rate: {passed}/{len(rows)} ({passed / len(rows):.1%})",
         f"- Limits: EStop {args.estop_limit_ms:g} ms, "
         f"recovery {args.recovery_limit_ms:g} ms",
         "",
-        "Timing uses kernel CAN receive timestamps. For link-down rounds, "
+        "Timing starts at userspace requests and ends at kernel CAN RX timestamps. "
+        "For backpressure, EStop latency starts at the TX resume request. "
+        "For link-down rounds, "
         "EStop latency is measured from the UP request. The first RPDO "
         "after UP must be EStop and the DOWN interval must be silent.",
         "", "## Summary", "",
         "| Fault | Passed | EStop mean/max (ms) | Recovery mean/max (ms) |",
         "| --- | ---: | ---: | ---: |",
     ]
-    for fault in FAULTS:
+    for fault in dict.fromkeys(row.fault_type for row in rows):
         group = [row for row in rows if row.fault_type == fault]
         e = latency_summary([row.estop_latency_ms for row in group])
         r = latency_summary([row.recovery_latency_ms for row in group])
@@ -499,7 +564,18 @@ def write_reports(
 
 def main() -> int:
     args = arguments()
-    rows = [Result(index + 1, FAULTS[index % len(FAULTS)])
+    try:
+        link = Link(args.interface)
+    except (RegressionError, OSError, subprocess.SubprocessError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.backend == "auto":
+        args.backend = "wbcan" if link.kind == "wbcan" else "userspace"
+    if args.backend == "wbcan" and link.kind != "wbcan":
+        print("--backend wbcan requires a wbcan device", file=sys.stderr)
+        return 1
+    faults = KERNEL_FAULTS if args.backend == "wbcan" else FAULTS
+    rows = [Result(index + 1, faults[index % len(faults)])
             for index in range(args.rounds)]
     env = os.environ.copy()
     env.setdefault("ROS_DOMAIN_ID", "95")
@@ -508,10 +584,8 @@ def main() -> int:
     interrupted = False
     with tempfile.TemporaryDirectory(prefix="robostack-fault-") as scratch:
         processes = Processes(Path(scratch), env)
-        link = None
         permitted = False
         try:
-            link = Link(args.interface)
             with socket.socket(socket.AF_CAN, socket.SOCK_RAW,
                                socket.CAN_RAW) as sock:
                 bus = Bus(sock, args.interface)
@@ -520,6 +594,8 @@ def main() -> int:
                     raise RegressionError("virtual bus already has traffic")
                 link.set("up")
                 permitted = True
+                if args.backend == "wbcan":
+                    link.control("reset", 1)
                 simulator = start_stack(processes, args.interface)
                 ensure_ready(bus, processes, 15)
                 for row in rows:
@@ -531,6 +607,9 @@ def main() -> int:
                     except KeyboardInterrupt:
                         row.notes = "interrupted"
                         raise
+                    finally:
+                        if args.backend == "wbcan":
+                            link.control("reset", 1)
                     print(f"{row.round:02d}/{args.rounds} {row.fault_type}: "
                           f"{'PASS' if row.passed else 'FAIL'} - {row.notes}",
                           flush=True)
@@ -546,7 +625,7 @@ def main() -> int:
             except (RegressionError, OSError) as exc:
                 issues.append(f"process cleanup: {exc}")
             finally:
-                if permitted and link is not None:
+                if permitted:
                     try:
                         link.set("up")
                         link.verify(True)

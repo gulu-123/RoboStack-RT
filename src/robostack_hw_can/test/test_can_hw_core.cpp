@@ -460,5 +460,64 @@ TEST(CanHwCore, FaultRecoveryStreakIsClearedByBadCrcAndRepeatedSequence) {
   EXPECT_EQ(core.state(), HwState::kRecovering);
 }
 
+void recover(CanHwCore& core, std::uint32_t start) {
+  core.on_link_down(start);
+  for (unsigned i = 1; i <= 10; ++i) {
+    feedback_seq(core, start + i, start + i);
+  }
+  expect_stopped(core.prepare_tx(3.6, -1.0, start + 10).command, CtrlWord::kDisable);
+  core.on_recovery_disable_sent();
+  feedback_seq(core, start + 11, start + 11, StatusWord::kReady);
+  ASSERT_EQ(core.state(), HwState::kActive);
+}
+
+TEST(CanHwCore, RampOnlyOnRecoveryUntilBothTargetsReached) {
+  HwConfig config;
+  config.recovery_ramp_rate_rad_s2 = 20.0;
+  CanHwCore core(config);
+  core.activate(0);
+  EXPECT_FLOAT_EQ(core.prepare_tx(3.6, -1.0, 0).command.left_vel_cmd, 3.6F);
+  recover(core, 1);
+  for (unsigned i = 0; i <= 90; ++i) {
+    const auto now = 12 + 2 * i;
+    feedback_seq(core, 13 + i, now, StatusWord::kRunning);
+    const auto cmd = core.prepare_tx(3.6, -1.0, now).command;
+    EXPECT_EQ(cmd.ctrl_word, CtrlWord::kEnable);
+    EXPECT_NEAR(cmd.left_vel_cmd, std::min(3.6, 0.04 * i), 1e-5);
+    EXPECT_NEAR(cmd.right_vel_cmd, -std::min(1.0, 0.04 * i), 1e-5);
+  }
+  EXPECT_FLOAT_EQ(core.prepare_tx(-3.0, 0.0, 194).command.left_vel_cmd, -3.0F);
+}
+
+TEST(CanHwCore, RampCapsLongGapAndRestartsAfterSecondFault) {
+  HwConfig config;
+  config.recovery_ramp_rate_rad_s2 = 20.0;
+  CanHwCore core(config);
+  core.activate(0);
+  recover(core, 0);
+  feedback_seq(core, 12, 51, StatusWord::kRunning);
+  EXPECT_FLOAT_EQ(core.prepare_tx(3.6, -1.0, 81).command.left_vel_cmd, 1.0F);
+  core.on_link_down(82);
+  expect_stopped(core.prepare_tx(3.6, -1.0, 82).command, CtrlWord::kEStop);
+  recover(core, 83);
+  EXPECT_FLOAT_EQ(core.prepare_tx(3.6, -1.0, 96).command.left_vel_cmd, 0.04F);
+  core.deactivate();
+  core.activate(97);
+  EXPECT_FLOAT_EQ(core.prepare_tx(3.6, -1.0, 98).command.left_vel_cmd, 3.6F);
+}
+
+TEST(CanHwCore, DefaultAndInvalidRatesLeaveRecoveryUnrestricted) {
+  for (const double rate :
+       {HwConfig{}.recovery_ramp_rate_rad_s2, -1.0, std::numeric_limits<double>::infinity(),
+        std::numeric_limits<double>::quiet_NaN()}) {
+    HwConfig config;
+    config.recovery_ramp_rate_rad_s2 = rate;
+    CanHwCore core(config);
+    core.activate(0);
+    recover(core, 0);
+    EXPECT_FLOAT_EQ(core.prepare_tx(3.6, -1.0, 11).command.left_vel_cmd, 3.6F);
+  }
+}
+
 }  // namespace
 }  // namespace robostack::hw_can

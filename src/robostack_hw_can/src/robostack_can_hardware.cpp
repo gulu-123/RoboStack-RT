@@ -113,6 +113,7 @@ CallbackReturn RoboStackCanHardware::on_init(const hardware_interface::HardwareI
       !read_number(info_, "max_consecutive_crc_errors", config.max_consecutive_crc_errors) ||
       !read_number(info_, "max_seq_stall_frames", config.max_seq_stall_frames) ||
       !read_number(info_, "recovery_valid_frames", config.recovery_valid_frames) ||
+      !read_number(info_, "recovery_ramp_rate_rad_s2", config.recovery_ramp_rate_rad_s2) ||
       !read_number(info_, "max_vel_rad_s", config.max_vel_rad_s) ||
       !std::isfinite(config.max_vel_rad_s) || config.max_vel_rad_s <= 0.0) {
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName),

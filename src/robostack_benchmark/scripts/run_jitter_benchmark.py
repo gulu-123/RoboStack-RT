@@ -63,7 +63,7 @@ def check_virtual_interface(interface: str) -> None:
     if len(links) != 1:
         raise BenchmarkError(f"could not identify {interface}")
     info = links[0]
-    if (info.get("linkinfo", {}).get("info_kind") != "vcan"
+    if (info.get("linkinfo", {}).get("info_kind") not in ("vcan", "wbcan")
             or info.get("mtu") != 72 or "UP" not in info.get("flags", ())):
         raise BenchmarkError(f"{interface} must be virtual CAN, UP, MTU 72")
 
