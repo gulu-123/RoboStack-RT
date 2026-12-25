@@ -23,12 +23,17 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential clang-format clang-tidy cmake libgtest-dev \
-            python3-colcon-common-extensions ros-jazzy-hardware-interface
+            python3-colcon-common-extensions ros-jazzy-hardware-interface \
+            ros-jazzy-rosbag2-cpp ros-jazzy-rosbag2-storage-mcap \
+            ros-jazzy-std-msgs ros-jazzy-sensor-msgs ros-jazzy-geometry-msgs \
+            python3-pytest python3-venv libegl1 libgl1
+          python3 -m venv /tmp/robostack-protocol
+          /tmp/robostack-protocol/bin/pip install -r tools/mujoco_sim/requirements.txt
 
       - name: Check script syntax and C++ formatting
         run: |
-          bash -n scripts/setup_vcan.sh
-          find src -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 \
+          for script in scripts/*.sh; do bash -n "$script"; done
+          find src -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' \) -print0 \
             | xargs -0 -r clang-format --dry-run --Werror
 
       - name: Build, analyze, and test the workspace
@@ -42,5 +47,20 @@ jobs:
 
           colcon build --base-paths src --cmake-args \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_CLANG_TIDY=clang-tidy
-          colcon test --base-paths src --event-handlers console_direct+
+          colcon test --base-paths src --return-code-on-test-failure --event-handlers console_direct+
           colcon test-result --verbose
+
+      - name: Headless CAN protocol and simulation tests
+        run: /tmp/robostack-protocol/bin/python -m pytest -q tools/mujoco_sim/test_can_protocol.py -k "not vcan"
+
+  wbcan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile module against the runner kernel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential "linux-headers-$(uname -r)"
+          make -C kernel/wbcan KCFLAGS=-Werror

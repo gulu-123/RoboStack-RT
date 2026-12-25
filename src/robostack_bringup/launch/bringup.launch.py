@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+import signal
+import tempfile
 import time
 
 from launch import LaunchContext, LaunchDescription, LaunchDescriptionEntity
@@ -14,9 +16,9 @@ from launch.actions import (
     TimerAction,
 )
 from launch.conditions import IfCondition
-from launch.event_handlers import OnProcessExit, OnProcessStart
-from launch.events import Shutdown
-from launch.events.process import ProcessExited, ProcessStarted
+from launch.event_handlers import OnProcessExit, OnProcessStart, OnShutdown
+from launch.events import Shutdown, matches_action
+from launch.events.process import ProcessExited, ProcessStarted, SignalProcess
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -107,7 +109,17 @@ def _start_nodes(context: LaunchContext) -> list[LaunchDescriptionEntity]:
             "cpu_affinity": [cm_core],
         })
 
+    def guard_env(name: str) -> dict[str, str]:
+        library = os.getenv("ROBOSTACK_GUARD_LIBRARY")
+        if not library:
+            return {}
+        return {
+            "LD_PRELOAD": library + " " + os.getenv("LD_PRELOAD", ""),
+            "ROBOSTACK_RT_GUARD_REPORT_PATH": os.environ[f"ROBOSTACK_{name}_GUARD_PATH"],
+        }
+
     simulator = ExecuteProcess(
+        additional_env=guard_env("SIM"),
         cmd=[
             PathJoinSubstitution([
                 FindPackagePrefix("robostack_motor_sim"),
@@ -130,7 +142,19 @@ def _start_nodes(context: LaunchContext) -> list[LaunchDescriptionEntity]:
         }],
         output="screen",
     )
+    manager_env = guard_env("HW")
+    manual_probe = (os.getenv("ROBOSTACK_HW_RUSAGE_PATH")
+                    and not os.getenv("ROBOSTACK_HW_FINISH_FLAG"))
+    if manual_probe:
+        # Keep terminal SIGINT from ending the FIFO loop before its final snapshot.
+        marker = tempfile.NamedTemporaryFile()
+        marker.write(bytes(1))
+        marker.flush()
+        manager_env["ROBOSTACK_HW_FINISH_FLAG"] = marker.name
+
     controller_manager = Node(
+        prefix=["setsid"] if manual_probe else None,
+        additional_env=manager_env,
         package="controller_manager",
         executable="ros2_control_node",
         parameters=controller_parameters,
@@ -218,6 +242,21 @@ def _start_nodes(context: LaunchContext) -> list[LaunchDescriptionEntity]:
                 target_action=simulator, on_exit=after_simulator_exit
             )))
     actions.extend([simulator, state_publisher, controller_manager])
+    if manual_probe:
+        def finish_probe(event: Shutdown, ctx: LaunchContext) -> list[LaunchDescriptionEntity]:
+            marker.seek(0)
+            marker.write(bytes([1]))
+            marker.flush()
+            time.sleep(0.05)
+            marker.close()
+            if event.due_to_sigint and not ctx.noninteractive:
+                return [EmitEvent(event=SignalProcess(
+                    process_matcher=matches_action(controller_manager),
+                    signal_number=signal.SIGINT,
+                ))]
+            return []
+
+        actions.append(RegisterEventHandler(OnShutdown(on_shutdown=finish_probe)))
     if not rt_enabled:
         actions.append(broadcaster)
     actions.append(rviz)

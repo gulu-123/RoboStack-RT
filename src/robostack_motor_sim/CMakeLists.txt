@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(ament_cmake REQUIRED)
 find_package(robostack_protocol REQUIRED)
+find_package(robostack_rt_guard REQUIRED)
 find_package(Threads REQUIRED)
 
 set(strict_warnings -Wall -Wextra -Wpedantic -Werror)
@@ -22,7 +23,7 @@ target_link_libraries(robostack_motor_sim_lib PUBLIC
 
 add_executable(robostack_motor_sim src/main.cpp)
 target_compile_options(robostack_motor_sim PRIVATE ${strict_warnings})
-target_link_libraries(robostack_motor_sim PRIVATE robostack_motor_sim_lib)
+target_link_libraries(robostack_motor_sim PRIVATE robostack_motor_sim_lib robostack_rt_guard::headers)
 install(TARGETS robostack_motor_sim RUNTIME DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

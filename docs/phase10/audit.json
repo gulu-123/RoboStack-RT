@@ -1,0 +1,21 @@
+{
+  "kernel": "7.0.0-44-generic",
+  "architecture": "x86_64",
+  "virtualization": "vmware",
+  "preempt_rt": false,
+  "isolation_args": [],
+  "allowed_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "governors": {},
+  "rtprio": 99,
+  "memlock_bytes": "unlimited",
+  "cyclictest": {
+    "error": "cyclictest not installed (rt-tests)"
+  }
+}

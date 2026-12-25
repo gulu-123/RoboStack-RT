@@ -1,11 +1,13 @@
 #include "robostack_hw_can/robostack_can_hardware.hpp"
 
+#include <sys/mman.h>
 #include <time.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -13,6 +15,7 @@
 #include "pluginlib/class_list_macros.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "robostack_protocol/codec.hpp"
+#include "robostack_rt_guard/rt_guard_scope.hpp"
 
 namespace robostack::hw_can {
 namespace {
@@ -152,6 +155,10 @@ RoboStackCanHardware::export_command_interfaces() {
   return interfaces;
 }
 
+void RoboStackCanHardware::Unmap::operator()(unsigned char* page) const noexcept {
+  munmap(page, 1);
+}
+
 CallbackReturn RoboStackCanHardware::on_configure(const rclcpp_lifecycle::State&) {
   if (!socket_.open(can_interface_)) {
     const int error = errno;
@@ -175,6 +182,29 @@ CallbackReturn RoboStackCanHardware::on_activate(const rclcpp_lifecycle::State&)
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName), "Could not send the activation Disable frame");
     return CallbackReturn::ERROR;
   }
+  const char* usage_path = std::getenv("ROBOSTACK_HW_RUSAGE_PATH");
+  usage_path_ = usage_path ? usage_path : "";
+  if (!usage_path_.empty()) {
+    usage_ = {};
+    warmup_ = 500;
+    // A pre-faulted byte lets the benchmark request the final snapshot on the FIFO thread.
+    if (const char* marker = std::getenv("ROBOSTACK_HW_FINISH_FLAG")) {
+      FILE* f = std::fopen(marker, "rb");
+      if (!f) {
+        core_.deactivate();
+        return CallbackReturn::ERROR;
+      }
+      void* page = std::fgetc(f) == EOF
+                       ? MAP_FAILED
+                       : mmap(nullptr, 1, PROT_READ, MAP_SHARED | MAP_POPULATE, fileno(f), 0);
+      std::fclose(f);
+      if (page == MAP_FAILED) {
+        core_.deactivate();
+        return CallbackReturn::ERROR;
+      }
+      finish_flag_.reset(static_cast<unsigned char*>(page));
+    }
+  }
   const char* path = std::getenv("ROBOSTACK_TX_TRACE_PATH");
   if (path && *path) {
     tx_logger_ = TxTraceLogger::open(path);
@@ -187,6 +217,12 @@ CallbackReturn RoboStackCanHardware::on_activate(const rclcpp_lifecycle::State&)
 CallbackReturn RoboStackCanHardware::on_deactivate(const rclcpp_lifecycle::State&) {
   hw_commands_.fill(0.0);
   const auto result = send_rpdo(socket_, core_.deactivate());
+  if (!usage_path_.empty()) {
+    usage_.finish();
+    if (!usage_.save(usage_path_.c_str()))
+      RCLCPP_ERROR(rclcpp::get_logger(kLoggerName), "Incomplete control-thread rusage report");
+    finish_flag_.reset();
+  }
   tx_logger_.reset();
   if (result != IoStatus::kOk) {
     RCLCPP_ERROR(rclcpp::get_logger(kLoggerName), "Could not send the deactivation Disable frame");
@@ -202,6 +238,7 @@ CallbackReturn RoboStackCanHardware::on_cleanup(const rclcpp_lifecycle::State&) 
 }
 
 return_type RoboStackCanHardware::read(const rclcpp::Time&, const rclcpp::Duration&) noexcept {
+  RtGuardScope rt_guard;
   std::uint64_t now_ms;
   if (!monotonic_ms(now_ms)) {
     return return_type::ERROR;
@@ -230,6 +267,11 @@ return_type RoboStackCanHardware::read(const rclcpp::Time&, const rclcpp::Durati
 }
 
 return_type RoboStackCanHardware::write(const rclcpp::Time&, const rclcpp::Duration&) noexcept {
+  RtGuardScope rt_guard;
+  if (warmup_ && --warmup_ == 0)
+    usage_.start();
+  else if (finish_flag_ && __atomic_load_n(finish_flag_.get(), __ATOMIC_ACQUIRE))
+    usage_.finish();
   std::uint64_t now_ms;
   if (!monotonic_ms(now_ms)) {
     return return_type::ERROR;

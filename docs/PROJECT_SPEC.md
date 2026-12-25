@@ -3,7 +3,7 @@
 > **文档用途**：本规范作为人类开发者与 GPT（ChatGPT / Codex 等）协作开发时的**唯一事实来源（Single Source of Truth）**。在每次开启新对话或分配开发任务时，请将本文件或 `AGENTS.md` 提供给 GPT，要求其严格遵守本文件定义的架构边界、实时性红线、目录结构与交付标准。
 
 * **项目名称**：`RoboStack-RT`（基于 `ros2_control`、CAN FD 与新一代中间件的机器人全栈实时控制仿真平台）
-* **当前版本**：v2.2.0（Phase 1～9 完成）
+* **当前版本**：v2.2.0（Phase 1～9 已发布，Phase 10 目标 v2.3.0，虚拟机复测完成）
 * **目标环境**：Ubuntu 24.04 LTS（原生 Linux 优先）+ ROS 2 Jazzy + GCC 13+（C++17/20）
 * **硬件约束**：纯软件仿真（无物理外部硬件），基于 Linux `vcan` 或自定义虚拟 CAN 内核驱动 `wbcan`（支持 `debugfs` 故障注入）
 
@@ -23,6 +23,7 @@
   8. 可选 MuJoCo 后端通过原生 SocketCAN 复用现有帧协议，独立支持物理步进、故障握手和录制。
   9. 黑匣子独立旁路采集与故障回放。响应耗时仅比较同源 CAN 内核时间戳，跨源展示使用各自触发锚点。
   10. 可选 `wbcan` 内核故障注入、发送背压回归及握手成功后的双轮恢复斜坡。
+  11. 可选的实时路径运行时门禁、同线程缺页与切换计数、内核写延迟和环境审计。
 * **Out-of-Scope（严禁 GPT 过度设计）**：
   * 不实现完整的 CiA 301/402 CANopen 协议栈（不写对象字典、EDS 解析器）。
   * 不引入 Gazebo / Isaac Sim。默认使用轻量级 C++ 模拟器，独立的 MuJoCo 工具不引入核心包依赖。
@@ -41,6 +42,7 @@
 | **Phase 7**<br>物理仿真（已完成） | Python CAN FD 编解码、MuJoCo 2 ms 步进与录屏 | [模型与运行指南](../tools/mujoco_sim/README.md)、[演示](mujoco_demo.gif) | 协议与硬件包相对 v1.1.0 零差异，黄金向量和故障测试通过，实测急停、Disable 握手与恢复 |
 | **Phase 8**<br>机器人黑匣子（已完成） | 旁路缓存、EMCY 触发、异步写盘、诊断与回放 | `robostack_blackbox` 与[离线工具](../tools/blackbox/README.md) | 协议与硬件包相对 v2.0.0 零差异，覆盖前 10 s、后 5 s，验证 MCAP、三路零容量淘汰、20 s 冷却和回放 |
 | **Phase 9**<br>内核注入与恢复斜坡（已完成） | debugfs 故障注入、恢复指令限幅及闭环回归 | [ADR 003](adr/003-wbcan-kernel-fault-injection.md)、[验收数据](phase9/README.md) | 驱动专项 6/6、5 类故障各 4 轮全部通过，确认 Disable 握手。黑匣子复测最大指令步幅 0.040 rad/s，窗口内无序号缺口。 |
+| **Phase 10**<br>实时路径门禁（虚拟机已验证） | LD_PRELOAD 守卫、线程缺页、CI 与 write 复测 | [ADR 004](adr/004-rt-guard-enforcement.md)、[实测记录](phase10/README.md) | 正向 10,000 周期零违规，反向命中堆操作。模拟器主次缺页为零、控制线程主缺页为零。write 直方图非空。物理机对照待验证。托管 CI 结果见 GitHub Actions。 |
 
 Phase 2 的 10 分钟无界面实测中，RPDO 与 TPDO 序号均连续，未发现 CRC 错误或 EMCY。模拟器 RSS 保持 3,700 KiB，Controller Manager RSS 为 54,432–54,440 KiB。Controller Manager 配置为 500 Hz，RPDO 实测 499.316 Hz，记录 220 条周期超期告警。零超期的实时调度指标继续在后续实时化工作中验证。
 
@@ -78,6 +80,7 @@ robostack-rt/
 │   ├── run_fault_regression.py      # 自动化故障注入与自愈回归测试
 │   └── plot_benchmarks.py           # 压测数据可视化（生成 PNG/SVG 图表）
 └── src/
+    ├── robostack_rt_guard/         # 可选运行时检查与缺页探针，无 ROS 依赖
     ├── robostack_protocol/          # 纯 C++ 库（无 ROS 依赖）：CAN FD 结构体、编解码、CRC
     │   ├── include/robostack_protocol/
     │   ├── test/                    # GoogleTest 单元测试
@@ -108,7 +111,7 @@ robostack-rt/
 ## 三、 架构标准（Architecture Standards）
 
 ### 3.1 分层解耦原则
-* **纯 C++ 底层与 ROS 2 强隔离**：`robostack_protocol` 和 `robostack_motor_sim` **严禁引入 `rclcpp` 依赖**，保证协议与物理模拟器可独立编译、独立单测。
+* **纯 C++ 底层与 ROS 2 强隔离**：`robostack_protocol`、`robostack_motor_sim` 和 `robostack_rt_guard` **严禁引入 `rclcpp` 依赖**，保证协议与物理模拟器可独立编译、独立单测。
 * **中间件透明性**：业务代码严禁硬编码任何特定 RMW（FastDDS/Zenoh）的专有 API，完全通过 `RMW_IMPLEMENTATION` 环境变量切换。
 
 ### 3.2 CAN FD 通信协议标准（`robostack_protocol`）

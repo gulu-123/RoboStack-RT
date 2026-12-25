@@ -103,7 +103,12 @@ def stop_groups(children: list[subprocess.Popen[bytes]]) -> None:
                        (signal.SIGKILL, 1.0)):
         for child in reversed(children):
             with suppress(ProcessLookupError):
-                os.killpg(child.pid, sig)
+                # Launch forwards SIGINT to its nodes. Sending it twice can
+                # terminate the manager before its exit report is flushed.
+                if sig == signal.SIGINT and child is children[0]:
+                    child.send_signal(sig)
+                else:
+                    os.killpg(child.pid, sig)
         deadline = time.monotonic() + grace
         while time.monotonic() < deadline:
             for child in children:
@@ -227,6 +232,27 @@ def inspect_mode(
     return result
 
 
+def collect_rt(temp: Path, args: argparse.Namespace, output: dict[str, Any]) -> None:
+    errors = []
+    for key, name in zip(("hw", "sim"), PROCESSES):
+        stats = json.loads((temp / f"{key}.json").read_text())
+        output.setdefault("rusage", {})[name] = stats
+        tids = [t["tid"] for t in output["scheduler_after"][name]["threads"]]
+        if stats["tid"] not in tids:
+            errors.append(f"{name}: unexpected measurement thread")
+        if args.rt_guard:
+            guard = json.loads((temp / f"{key}_guard.json").read_text())
+            output.setdefault("rt_guard", {})[name] = guard
+            if not guard["guarded_entries"] or guard["total_violations"]:
+                errors.append(f"{name}: inactive guard or violations")
+        if args.assert_rt_clean:
+            limit = 0 if key == "sim" else args.max_cm_minflt
+            if stats["delta_majflt"] or (limit is not None and stats["delta_minflt"] > limit):
+                errors.append(f"{name}: page fault limit exceeded")
+    if errors:
+        raise BenchmarkError("; ".join(errors))
+
+
 def run_group(
     mode: str, args: argparse.Namespace, probe: Path,
     stress_command: list[str], env: dict[str, str], output: dict[str, Any],
@@ -251,7 +277,20 @@ def run_group(
             # Jazzy normally attempts FIFO even with enable_rt=false.
             command = [sys.executable, "-c", BASELINE_WRAPPER, *command]
         try:
-            launch = start(command, env, launch_log)
+            marker = temp / "finish"
+            marker.write_bytes(bytes(1))
+            launch_env = env | {
+                "ROBOSTACK_HW_FINISH_FLAG": str(marker),
+                "ROBOSTACK_HW_RUSAGE_PATH": str(temp / "hw.json"),
+                "ROBOSTACK_SIM_RUSAGE_PATH": str(temp / "sim.json"),
+            }
+            if args.rt_guard:
+                launch_env.update(
+                    ROBOSTACK_GUARD_LIBRARY="librobostack_rt_guard.so",
+                    ROBOSTACK_HW_GUARD_PATH=str(temp / "hw_guard.json"),
+                    ROBOSTACK_SIM_GUARD_PATH=str(temp / "sim_guard.json"),
+                )
+            launch = start(command, launch_env, launch_log)
             children.append(launch)
             wait_for_rpdo(args.interface, launch)
             output["scheduler"] = inspect_mode(launch_log, mode, args)
@@ -279,6 +318,9 @@ def run_group(
             if output["summary"]["sample_count"] != args.samples:
                 raise BenchmarkError("probe did not collect requested count")
             output["scheduler_after"] = inspect_mode(launch_log, mode, args)
+            with marker.open("r+b") as stream:
+                stream.write(bytes([1]))
+            time.sleep(0.05)
             final = args.out_dir / f"jitter_{mode}.csv"
             csv.replace(final)
             output["csv"] = str(final)
@@ -292,7 +334,13 @@ def run_group(
                         bool(OVERRUN_PATTERN.search(line))
                         for line in content.splitlines() if "[WARN]" in line
                     )
-                if "csv" not in output:
+                if "csv" in output:
+                    try:
+                        collect_rt(temp, args, output)
+                    except (OSError, ValueError, KeyError, BenchmarkError) as exc:
+                        output["launch_tail"] = content[-4000:]
+                        raise BenchmarkError(f"{mode} RT reports: {exc}") from exc
+                else:
                     output["log_tails"] = {
                         path.stem: path.read_text(errors="replace")[-4000:]
                         for path in (launch_log, stress_log, capture_log)
@@ -302,6 +350,9 @@ def run_group(
 
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rt-guard", action="store_true")
+    parser.add_argument("--assert-rt-clean", action="store_true")
+    parser.add_argument("--max-cm-minflt", type=int)
     parser.add_argument("--interface", default="vcan0")
     parser.add_argument("--samples", type=int, default=100000)
     parser.add_argument("--warmup", type=int, default=1000)
@@ -315,6 +366,8 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--sim-cpu-core", type=int, default=2)
     parser.add_argument("--rt-priority", type=int, default=80)
     args = parser.parse_args()
+    if args.max_cm_minflt is not None and args.max_cm_minflt < 0:
+        parser.error("--max-cm-minflt must be nonnegative")
     if args.samples <= 0 or args.warmup < 0:
         parser.error("samples must be positive, warmup cannot be negative")
     if args.stress_cpu < 1 or args.stress_vm < 1:
@@ -359,6 +412,9 @@ def main() -> int:
         "cm_cpu_core": args.cm_cpu_core,
         "sim_cpu_core": args.sim_cpu_core,
         "rt_priority": args.rt_priority,
+        "rt_guard_enabled": args.rt_guard,
+        "assert_rt_clean": args.assert_rt_clean,
+        "max_cm_minflt": args.max_cm_minflt,
         "groups": {},
     }
     status = 0
