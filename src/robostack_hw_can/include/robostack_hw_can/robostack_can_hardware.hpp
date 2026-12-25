@@ -10,6 +10,7 @@
 #include "robostack_hw_can/can_fd_socket.hpp"
 #include "robostack_hw_can/can_hw_core.hpp"
 #include "robostack_hw_can/tx_trace_logger.hpp"
+#include "robostack_rt_guard/rt_rusage_probe.hpp"
 
 namespace robostack::hw_can {
 
@@ -50,6 +51,13 @@ class RoboStackCanHardware : public hardware_interface::SystemInterface {
   CanFdSocket socket_;
   std::unique_ptr<TxTraceLogger> tx_logger_;
   CanHwCore core_;
+  RtRusageProbe usage_;
+  std::string usage_path_;
+  unsigned warmup_ = 0;
+  struct Unmap {
+    void operator()(unsigned char* page) const noexcept;
+  };
+  std::unique_ptr<unsigned char, Unmap> finish_flag_;
   std::array<double, 2> hw_positions_{};
   std::array<double, 2> hw_velocities_{};
   std::array<double, 2> hw_commands_{};

@@ -124,7 +124,7 @@ EVENT 中 prev_comm 是切入前线程，SWITCH_OUT 用同一结束时间补充�
 
 当前 CanFdSocket 使用 ::write。write_latency.bt 通过 raw_syscalls 观察原生 x86-64
 的 write（1）与 sendto（44），其他 ABI 需先适配。先跑 5000 周期，
-检查 bpftrace.log 的 @entries[1]、@exits[1] 与 @write_lat_us，再看尖峰。
+采集器将 @entries[1]、@exits[1] 与 @write_lat_us 写入 meta.json 和 timeline.md。缺失、零计数或空直方图会报错。见[Phase 10 复测](../../docs/phase10/README.md)。
 READY 和 END 仅表示探针生命周期。若计数为空，检查实际写线程与 ABI，
 不能把未采集当作零延迟。两种调用共用直方图，包含同线程非 RPDO 写入。
 raw_syscalls 在过滤前覆盖系统调用入口与返回，需重新测量追踪开销。

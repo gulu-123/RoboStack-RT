@@ -58,6 +58,7 @@ class CanFdSocket {
                        std::uint8_t len) noexcept;
 
  private:
+  friend class GuardTransportTest;
   int fd_ = -1;
 };
 

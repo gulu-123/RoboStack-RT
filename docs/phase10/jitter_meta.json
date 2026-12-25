@@ -1,0 +1,908 @@
+{
+  "timestamp": "2026-12-25T11:47:11+08:00",
+  "kernel": "7.0.0-44-generic",
+  "online_cpus": 6,
+  "allowed_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "python": "3.12.3",
+  "ros_distro": "jazzy",
+  "rmw_implementation": "default",
+  "ros_domain_id": "96",
+  "interface": "vcan0",
+  "can_id": "0x101",
+  "nominal_period_us": 2000.0,
+  "overrun_threshold_us": 500.0,
+  "samples_per_group": 5000,
+  "warmup_frames": 1000,
+  "stress_ng": [
+    "stress-ng",
+    "--cpu",
+    "4",
+    "--vm",
+    "1",
+    "--vm-bytes",
+    "128M",
+    "--timeout",
+    "0"
+  ],
+  "cm_cpu_core": 1,
+  "sim_cpu_core": 2,
+  "rt_priority": 80,
+  "rt_guard_enabled": true,
+  "assert_rt_clean": true,
+  "max_cm_minflt": null,
+  "groups": {
+    "baseline": {
+      "scheduler": {
+        "ros2_control_node": {
+          "pid": 23491,
+          "locked_kib": 0,
+          "threads": [
+            {
+              "tid": 23491,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23495,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23496,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23509,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23510,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23511,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23512,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23513,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23514,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23515,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23516,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23517,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23518,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23519,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23520,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23521,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23522,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23523,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23524,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23525,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23526,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23527,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23528,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ]
+        },
+        "robostack_motor_sim": {
+          "pid": 23489,
+          "locked_kib": 0,
+          "threads": [
+            {
+              "tid": 23489,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ]
+        }
+      },
+      "summary": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "overrun_count": 86,
+        "mean_dt_us": 2011.2038824000035,
+        "p50_jitter_us": 26.123000000000047,
+        "p90_jitter_us": 168.55700000000002,
+        "p99_jitter_us": 1016.9870000000001,
+        "p999_jitter_us": 2596.853,
+        "max_jitter_us": 11351.027
+      },
+      "scheduler_after": {
+        "ros2_control_node": {
+          "pid": 23491,
+          "locked_kib": 0,
+          "threads": [
+            {
+              "tid": 23491,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23495,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23496,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23509,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23510,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23511,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23512,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23513,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23514,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23515,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23516,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23517,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23518,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23519,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23520,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23521,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23522,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23523,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23524,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23525,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23526,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23527,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23528,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23550,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23551,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23619,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            },
+            {
+              "tid": 23620,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ]
+        },
+        "robostack_motor_sim": {
+          "pid": 23489,
+          "locked_kib": 0,
+          "threads": [
+            {
+              "tid": 23489,
+              "policy": 0,
+              "priority": 0,
+              "cpus": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ]
+            }
+          ]
+        }
+      },
+      "csv": "jitter_baseline.csv",
+      "controller_overrun_warnings": 8,
+      "rusage": {
+        "ros2_control_node": {
+          "tid": 23523,
+          "delta_minflt": 6,
+          "delta_majflt": 0,
+          "delta_nvcsw": 6536,
+          "delta_nivcsw": 4570
+        },
+        "robostack_motor_sim": {
+          "tid": 23489,
+          "delta_minflt": 0,
+          "delta_majflt": 0,
+          "delta_nvcsw": 6698,
+          "delta_nivcsw": 9
+        }
+      },
+      "rt_guard": {
+        "ros2_control_node": {
+          "total_violations": 0,
+          "malloc_violations": 0,
+          "free_violations": 0,
+          "mmap_violations": 0,
+          "io_violations": 0,
+          "guarded_entries": 14126,
+          "events": []
+        },
+        "robostack_motor_sim": {
+          "total_violations": 0,
+          "malloc_violations": 0,
+          "free_violations": 0,
+          "mmap_violations": 0,
+          "io_violations": 0,
+          "guarded_entries": 7197,
+          "events": []
+        }
+      }
+    },
+    "rt_tuned": {
+      "scheduler": {
+        "ros2_control_node": {
+          "pid": 23827,
+          "locked_kib": 1289888,
+          "threads": [
+            {
+              "tid": 23858,
+              "policy": 1,
+              "priority": 80,
+              "cpus": [
+                1
+              ]
+            }
+          ]
+        },
+        "robostack_motor_sim": {
+          "pid": 23825,
+          "locked_kib": 6432,
+          "threads": [
+            {
+              "tid": 23825,
+              "policy": 1,
+              "priority": 80,
+              "cpus": [
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "summary": {
+        "sample_count": 5000,
+        "seq_gaps": 0,
+        "overrun_count": 0,
+        "mean_dt_us": 1999.9992619999982,
+        "p50_jitter_us": 4.501999999999953,
+        "p90_jitter_us": 22.260999999999967,
+        "p99_jitter_us": 122.28700000000003,
+        "p999_jitter_us": 320.7929999999999,
+        "max_jitter_us": 470.6260000000002
+      },
+      "scheduler_after": {
+        "ros2_control_node": {
+          "pid": 23827,
+          "locked_kib": 1658212,
+          "threads": [
+            {
+              "tid": 23858,
+              "policy": 1,
+              "priority": 80,
+              "cpus": [
+                1
+              ]
+            }
+          ]
+        },
+        "robostack_motor_sim": {
+          "pid": 23825,
+          "locked_kib": 6432,
+          "threads": [
+            {
+              "tid": 23825,
+              "policy": 1,
+              "priority": 80,
+              "cpus": [
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "csv": "jitter_rt_tuned.csv",
+      "controller_overrun_warnings": 0,
+      "rusage": {
+        "ros2_control_node": {
+          "tid": 23858,
+          "delta_minflt": 0,
+          "delta_majflt": 0,
+          "delta_nvcsw": 6514,
+          "delta_nivcsw": 0
+        },
+        "robostack_motor_sim": {
+          "tid": 23825,
+          "delta_minflt": 0,
+          "delta_majflt": 0,
+          "delta_nvcsw": 6660,
+          "delta_nivcsw": 0
+        }
+      },
+      "rt_guard": {
+        "ros2_control_node": {
+          "total_violations": 0,
+          "malloc_violations": 0,
+          "free_violations": 0,
+          "mmap_violations": 0,
+          "io_violations": 0,
+          "guarded_entries": 14080,
+          "events": []
+        },
+        "robostack_motor_sim": {
+          "total_violations": 0,
+          "malloc_violations": 0,
+          "free_violations": 0,
+          "mmap_violations": 0,
+          "io_violations": 0,
+          "guarded_entries": 7159,
+          "events": []
+        }
+      }
+    }
+  }
+}

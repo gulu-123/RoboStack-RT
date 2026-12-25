@@ -5,7 +5,7 @@
 ## 1. 项目概况与环境
 * **目标**：基于 `ros2_control` + Linux `SocketCAN`（CAN FD）+ 虚拟电机模拟器 + `rmw_zenoh` 的全栈实时控制仿真平台（纯软件仿真，无物理硬件）。
 * **环境**：Ubuntu 24.04 LTS | ROS 2 Jazzy | GCC 13+ (C++17) | Colcon
-* **当前阶段**：v2.2.0（Phase 1～9 完成，wbcan 与恢复斜坡已验收。Phase 10 的 write_latency.bt 仍待特权复测。）
+* **当前阶段**：Phase 10（目标 v2.3.0，当前发布 v2.2.0）。VM 守卫、缺页与 write 探针复测已通过，物理机对照待验证。托管 CI 结果见 GitHub Actions。
 
 ## 2. 常用构建与测试命令
 ```bash
@@ -18,6 +18,14 @@ colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 # 运行单元测试
 colcon test --event-handlers console_direct+
 colcon test-result --verbose
+
+# Phase 10 · 完整隔离构建与复测见 docs/phase10/README.md
+colcon build --base-paths src --cmake-args -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_CLANG_TIDY=clang-tidy
+source install/setup.bash
+./scripts/audit_rt_env.sh
+ros2 run robostack_benchmark run_jitter_benchmark.py --samples 5000 --rt-guard --assert-rt-clean --out-dir "$(mktemp -d)"
+sudo -v
+python3 tools/robotrace/experiments/run_robotrace_ebpf.py --probe write --samples 5000 --threshold-us 200
 
 # Phase 9 专项复测，使用普通用户，要求 wbcan 未加载。完整回归见 docs/adr/003-wbcan-kernel-fault-injection.md
 ./scripts/verify_phase9.sh
@@ -50,7 +58,7 @@ export RMW_IMPLEMENTATION=rmw_zenoh_cpp
 1. **严格范围控制**：
    * 严禁引入 Gazebo / Isaac Sim。
    * 严禁实现完整 CiA 301/402 CANopen 协议栈（仅使用 `robostack_protocol` 中的轻量级 PDO/Heartbeat/EMCY 帧）。
-   * `robostack_protocol` 和 `robostack_motor_sim` **严禁依赖 `rclcpp` 或任何 ROS 2 头文件**。
+   * `robostack_protocol`、`robostack_motor_sim` 和 `robostack_rt_guard` **严禁依赖 `rclcpp` 或任何 ROS 2 头文件**。
 2. **实时安全红线（RT-Safety）**：
    * 在 `HardwareInterface::read()` 和 `write()` 热路径中，**绝对禁止**动态内存分配（`new`/`malloc`/`std::string` 拼接/未预分配的 `vector::push_back`）、**绝对禁止**阻塞 I/O 或 `std::cout`/`RCLCPP_INFO` 高频打印、**绝对禁止**抛出异常。
    * SocketCAN 必须使用非阻塞模式（`O_NONBLOCK`）+ 自定义 RAII 文件描述符封装。

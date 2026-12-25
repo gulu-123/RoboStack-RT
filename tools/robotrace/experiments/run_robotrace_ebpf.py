@@ -98,6 +98,28 @@ def stop_trace(process: ab.Child) -> None:
         raise RuntimeError(f"Probe group still active: {process.pid}")
 
 
+def write_stats(text: str) -> dict[str, Any]:
+    stats: dict[str, Any] = {}
+    for key in ("entries", "exits"):
+        match = re.search(rf"^@{key}\[1\]:[ \t]*(\d+)$", text, re.M)
+        if not match or not int(match[1]):
+            raise RuntimeError(f"Missing or zero @{key}[1] for write")
+        stats[f"{key}[1]"] = int(match[1])
+    block = text.partition("@write_lat_us:")[2].splitlines()
+    bins = {}
+    for line in block:
+        if not line.strip():
+            continue
+        match = re.match(r"^\s*(\[.*?[\])])\s+(\d+)\s*\|", line)
+        if not match:
+            break
+        bins[match[1]] = int(match[2])
+    if not sum(bins.values()):
+        raise RuntimeError("Empty @write_lat_us histogram, cannot infer latency")
+    stats["write_lat_us"] = bins
+    return stats
+
+
 def collect(args: argparse.Namespace, command: list[str], reader: Path,
             out: Path) -> dict[str, Any]:
     bench.check_idle(args.interface)
@@ -208,11 +230,23 @@ def collect(args: argparse.Namespace, command: list[str], reader: Path,
         if (tracer.returncode != 0 or hist not in output
                 or f"END,{args.probe},{tid}," not in output):
             raise RuntimeError(f"Missing histogram or clean END. See {trace}")
+        if args.probe == "write":
+            settings["write"] = write_stats(output)
+            meta.write_text(json.dumps(settings, default=str, indent=2))
         subprocess.run([
             sys.executable, str(TOOLS / "analysis/correlate_timeline.py"),
             "--tx-csv", str(tx), "--rx-csv", str(rx), "--bpf-log", str(trace),
             "--out-md", str(out / "timeline.md"),
         ], check=True)
+        if args.probe == "write":
+            data = settings["write"]
+            with (out / "timeline.md").open("a", encoding="utf-8") as stream:
+                stream.write("\n## write / sendto 延迟（µs）\n\n")
+                stream.write(f"@entries[1] = {data['entries[1]']}，"
+                             f"@exits[1] = {data['exits[1]']}\n\n")
+                stream.write("| @write_lat_us | 次数 |\n|---|---:|\n")
+                for label, count in data["write_lat_us"].items():
+                    stream.write(f"| {label} | {count} |\n")
     return summary
 
 

@@ -1,0 +1,119 @@
+{
+  "kernel": "7.0.0-44-generic",
+  "args": {
+    "interface": "vcan0",
+    "probe": "write",
+    "samples": 5000,
+    "warmup": 1000,
+    "threshold_us": 200,
+    "compare_overhead": false,
+    "out_dir": "tools/robotrace/runs/20261225_114334_209984_ebpf",
+    "cm_cpu_core": 1,
+    "sim_cpu_core": 2,
+    "rt_priority": 80
+  },
+  "stress": [
+    "stress-ng",
+    "--cpu",
+    "4",
+    "--vm",
+    "1",
+    "--vm-bytes",
+    "128M",
+    "--timeout",
+    "0"
+  ],
+  "traced": true,
+  "clock": "CLOCK_MONOTONIC",
+  "started": "2026-12-25T11:43:34.965458+08:00",
+  "rmw": "default",
+  "tid": 18552,
+  "scheduler": {
+    "ros2_control_node": {
+      "pid": 18521,
+      "locked_kib": 1298120,
+      "threads": [
+        {
+          "tid": 18552,
+          "policy": 1,
+          "priority": 80,
+          "cpus": [
+            1
+          ]
+        }
+      ]
+    },
+    "robostack_motor_sim": {
+      "pid": 18519,
+      "locked_kib": 6348,
+      "threads": [
+        {
+          "tid": 18519,
+          "policy": 1,
+          "priority": 80,
+          "cpus": [
+            2
+          ]
+        }
+      ]
+    }
+  },
+  "scheduler_after": {
+    "ros2_control_node": {
+      "pid": 18521,
+      "locked_kib": 1664848,
+      "threads": [
+        {
+          "tid": 18552,
+          "policy": 1,
+          "priority": 80,
+          "cpus": [
+            1
+          ]
+        }
+      ]
+    },
+    "robostack_motor_sim": {
+      "pid": 18519,
+      "locked_kib": 6348,
+      "threads": [
+        {
+          "tid": 18519,
+          "policy": 1,
+          "priority": 80,
+          "cpus": [
+            2
+          ]
+        }
+      ]
+    }
+  },
+  "summary": {
+    "sample_count": 5000,
+    "seq_gaps": 0,
+    "overrun_count": 4,
+    "mean_dt_us": 1999.9990716000048,
+    "p50_jitter_us": 4.371000000000095,
+    "p90_jitter_us": 33.15000000000009,
+    "p99_jitter_us": 186.28999999999996,
+    "p999_jitter_us": 771.079,
+    "max_jitter_us": 1387.5900000000001
+  },
+  "dropped_count": 0,
+  "tx_rows": 7725,
+  "write": {
+    "entries[1]": 6796,
+    "exits[1]": 6796,
+    "write_lat_us": {
+      "[0]": 4,
+      "[1]": 100,
+      "[2, 4)": 2150,
+      "[4, 8)": 3558,
+      "[8, 16)": 854,
+      "[16, 32)": 103,
+      "[32, 64)": 22,
+      "[64, 128)": 1,
+      "[128, 256)": 4
+    }
+  }
+}

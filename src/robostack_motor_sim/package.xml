@@ -7,6 +7,7 @@
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>robostack_rt_guard</depend>
   <depend>robostack_protocol</depend>
   <test_depend>ament_cmake_gtest</test_depend>
 

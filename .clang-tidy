@@ -1,0 +1,13 @@
+Checks: >
+  -*,
+  bugprone-assert-side-effect,
+  bugprone-infinite-loop,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memset-usage,
+  bugprone-suspicious-semicolon,
+  performance-inefficient-vector-operation,
+  performance-move-const-arg
+WarningsAsErrors: 'bugprone-*,performance-*'
+HeaderFilterRegex: '.*/src/robostack_[^/]+/include/.*'
+CheckOptions:
+  performance-move-const-arg.CheckTriviallyCopyableMove: false

@@ -15,6 +15,8 @@
 #include "robostack_motor_sim/motor_sim_core.hpp"
 #include "robostack_motor_sim/rt_config.hpp"
 #include "robostack_protocol/codec.hpp"
+#include "robostack_rt_guard/rt_guard_scope.hpp"
+#include "robostack_rt_guard/rt_rusage_probe.hpp"
 
 namespace robostack::motor_sim {
 namespace {
@@ -28,6 +30,7 @@ volatile std::sig_atomic_t g_stop_requested = 0;
 struct Options {
   std::string interface = "vcan0";
   std::uint32_t rate_hz = 500;
+  const char* rusage_out = std::getenv("ROBOSTACK_SIM_RUSAGE_PATH");
   SimConfig config{};
   RtConfig rt{};
 };
@@ -72,6 +75,10 @@ ParseResult parse_args(int argc, char** argv, Options& options) {
       return ParseResult::kError;
     }
     const char* value = argv[++i];
+    if (option == "--rusage-out" && *value) {
+      options.rusage_out = value;
+      continue;
+    }
     if (option == "--interface" && *value != '\0') {
       options.interface = value;
       continue;
@@ -96,7 +103,7 @@ void print_usage(FILE* output, const char* program) {
   std::fprintf(output,
                "Usage: %s [--interface vcan0] [--rate 500] [--tau 0.05]\n"
                "       [--max-vel 20.0] [--watchdog-ms 50] [--help]\n"
-               "       [--mlock] [--rt-prio 1..99] [--cpu-core CORE]\n",
+               "       [--rusage-out PATH] [--mlock] [--rt-prio 1..99] [--cpu-core CORE]\n",
                program);
 }
 
@@ -121,38 +128,42 @@ IoStatus send(CanFdSocket& socket, std::uint16_t id, const T& msg,
 }
 
 int run_loop(CanFdSocket& socket, MotorSimCore& sim, std::uint64_t next_wakeup,
-             std::uint64_t period_ns, RunStats& stats) noexcept {
+             std::uint64_t period_ns, RunStats& stats, RtRusageProbe* probe) noexcept {
   while (!g_stop_requested) {
     std::uint64_t now_ns;
-    if (!monotonic_ns(now_ns)) {
-      return errno;
-    }
-    const auto now_ms = now_ns / kNsPerMs;
-    canfd_frame rx{};
-    for (unsigned i = 0; i < kMaxRxPerCycle && !g_stop_requested; ++i) {
-      if (socket.read_frame(rx) != IoStatus::kOk) {
-        break;
+    {
+      RtGuardScope rt_guard;
+      if (!monotonic_ns(now_ns)) {
+        return errno;
       }
-      // CAN_SFF_MASK alone also matches EFF and RTR frames with the same low bits.
-      if (rx.can_id == protocol::kRpdoCmdCanId) {
-        sim.on_rpdo_frame(rx.data, rx.len, now_ms);
-        ++stats.received_commands;
+      const auto now_ms = now_ns / kNsPerMs;
+      canfd_frame rx{};
+      for (unsigned i = 0; i < kMaxRxPerCycle && !g_stop_requested; ++i) {
+        if (socket.read_frame(rx) != IoStatus::kOk) {
+          break;
+        }
+        // CAN_SFF_MASK alone also matches EFF and RTR frames with the same low bits.
+        if (rx.can_id == protocol::kRpdoCmdCanId) {
+          sim.on_rpdo_frame(rx.data, rx.len, now_ms);
+          ++stats.received_commands;
+        }
+      }
+      const auto output = sim.step(now_ms);
+      ++stats.cycles;
+      if (send(socket, protocol::kTpdoFbCanId, output.feedback, protocol::encode_tpdo_fb) ==
+          IoStatus::kOk) {
+        ++stats.sent_feedback;
+      }
+      if (output.emit_emcy) {
+        ++stats.triggered_emcy;
+        send(socket, protocol::kEmcyCanId, output.emcy, protocol::encode_emcy);
+      }
+      if (output.emit_heartbeat) {
+        send(socket, protocol::kHeartbeatCanId, output.heartbeat, protocol::encode_heartbeat);
       }
     }
-    const auto output = sim.step(now_ms);
-    ++stats.cycles;
-    if (send(socket, protocol::kTpdoFbCanId, output.feedback, protocol::encode_tpdo_fb) ==
-        IoStatus::kOk) {
-      ++stats.sent_feedback;
-    }
-    if (output.emit_emcy) {
-      ++stats.triggered_emcy;
-      send(socket, protocol::kEmcyCanId, output.emcy, protocol::encode_emcy);
-    }
-    if (output.emit_heartbeat) {
-      send(socket, protocol::kHeartbeatCanId, output.heartbeat, protocol::encode_heartbeat);
-    }
-
+    if (probe && stats.cycles == 500)
+      probe->start();
     next_wakeup += period_ns;
     if (!monotonic_ns(now_ns)) {
       return errno;
@@ -227,7 +238,16 @@ int run(int argc, char** argv) {
               options.config.max_vel_rad_s, options.config.watchdog_timeout_ms);
 
   RunStats stats{};
-  const int error = run_loop(socket, sim, start_ns, period_ns, stats);
+  RtRusageProbe probe;
+  const int error =
+      run_loop(socket, sim, start_ns, period_ns, stats, options.rusage_out ? &probe : nullptr);
+  if (options.rusage_out) {
+    probe.finish();
+    if (!probe.save(options.rusage_out)) {
+      std::fprintf(stderr, "Incomplete simulator rusage report\n");
+      return EXIT_FAILURE;
+    }
+  }
   std::printf("Motor simulator stopped: cycles=%" PRIu64 " rx_commands=%" PRIu64
               " tx_feedback=%" PRIu64 " emcy=%" PRIu64 "\n",
               stats.cycles, stats.received_commands, stats.sent_feedback, stats.triggered_emcy);
